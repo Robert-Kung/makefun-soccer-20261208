@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Floodlight Pitch: Night Cup</title>
+  <meta name="description" content="Floodlight Pitch: Night Cup — an original floodlit 5-a-side football game. SOLARIS FC vs GLACIER XI, real 3D ball physics, pressing AI and a broadcast presentation.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main id="stage" class="stage" aria-label="Floodlight Pitch: Night Cup">
+    <canvas id="view" width="1280" height="800" aria-label="Floodlit stadium pitch seen from the broadcast camera"></canvas>
+
+    <header class="scoreboard" aria-label="Scoreboard">
+      <div class="sb-bug"><b>NIGHT CUP</b><span class="live">LIVE</span></div>
+      <div class="sb-team home"><span class="crest sol" aria-hidden="true"></span><abbr title="SOLARIS FC">SOL</abbr></div>
+      <div class="sb-score" aria-live="polite"><span id="score-home">0</span><i>–</i><span id="score-away">0</span></div>
+      <div class="sb-team away"><abbr title="GLACIER XI">GLA</abbr><span class="crest gla" aria-hidden="true"></span></div>
+      <div class="sb-clock"><span id="clock">00:00</span><em id="half">1ST</em></div>
+    </header>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <section id="goal-banner" class="goal-banner" aria-live="assertive">
+      <div class="gb-stripe"></div>
+      <h1 id="banner-title">GOAL!</h1>
+      <p id="banner-line"></p>
+      <p id="banner-score" class="gb-score"></p>
+    </section>
+
+    <aside class="hud-card plate" aria-label="Controlled player">
+      <div id="plate-num" class="plate-num">9</div>
+      <div class="plate-body">
+        <div class="plate-top"><strong id="plate-name">EZRA BLAZE</strong><span class="plate-team">SOLARIS FC</span></div>
+        <div id="plate-role" class="plate-role">Striker</div>
+        <div class="stamina" title="Stamina"><span class="stamina-label">STAMINA</span><div class="stamina-track"><i id="plate-stamina" class="ok"></i></div></div>
+        <div id="plate-stat" class="plate-stat"></div>
+      </div>
+    </aside>
+
+    <section class="hud-center" aria-label="Match flow">
+      <div id="possession" class="possession">
+        <span class="pl">SOL <b id="poss-home">50%</b></span>
+        <div class="poss-track"><i id="poss-bar"></i></div>
+        <span class="pr"><b id="poss-away">50%</b> GLA</span>
+      </div>
+      <div id="kickoff-hint" class="kickoff-hint">CLICK OR PRESS ANY KEY TO KICK OFF</div>
+      <ul class="keys" aria-label="Controls">
+        <li><kbd>WASD</kbd>Move</li><li><kbd>SPACE</kbd>Shoot</li><li><kbd>J</kbd>Pass</li><li><kbd>K</kbd>Through</li>
+        <li><kbd>SHIFT</kbd>Sprint</li><li><kbd>E</kbd>Press</li><li><kbd>Q</kbd>Switch</li><li><kbd>M</kbd>Mute</li>
+      </ul>
+    </section>
+
+    <aside class="hud-card tactics" aria-label="Tactics and radar">
+      <div class="tactic-info">
+        <div class="tactic-head"><span class="tag">TACTIC</span><strong id="tactic-name">BALANCED</strong></div>
+        <p id="tactic-blurb" class="tactic-blurb"></p>
+        <div class="tactic-chips">
+          <span class="tactic-chip active"><kbd>1</kbd>BAL</span>
+          <span class="tactic-chip"><kbd>2</kbd>PRESS</span>
+          <span class="tactic-chip"><kbd>3</kbd>COUNTER</span>
+        </div>
+        <div id="press-state" class="press-state">E · CALL DOUBLE PRESS</div>
+      </div>
+      <canvas id="radar" class="radar" width="144" height="90" aria-label="Pitch radar"></canvas>
+    </aside>
+
+    <section id="fulltime" class="fulltime" hidden aria-label="Full time result">
+      <div class="ft-card">
+        <h2 id="ft-title">FULL TIME</h2>
+        <div class="ft-head">
+          <div class="ft-team sol"><span class="crest sol" aria-hidden="true"></span><b>SOLARIS FC</b><small id="ft-home-goals"></small></div>
+          <div id="ft-score" class="ft-score">0 – 0</div>
+          <div class="ft-team gla"><span class="crest gla" aria-hidden="true"></span><b>GLACIER XI</b><small id="ft-away-goals"></small></div>
+        </div>
+        <div id="ft-stats" class="ft-stats"></div>
+        <div class="ft-foot">
+          <div id="ft-mvp" class="ft-mvp">
+            <span class="mvp-badge">MVP</span>
+            <span class="mvp-num"></span>
+            <div class="mvp-info"><b class="mvp-name"></b><small class="mvp-team"></small><small class="mvp-line"></small></div>
+            <span class="mvp-rating"></span>
+          </div>
+          <button id="play-again" class="play-again" type="button">PLAY AGAIN <kbd>R</kbd></button>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
