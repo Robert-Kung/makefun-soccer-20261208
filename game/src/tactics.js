@@ -187,7 +187,7 @@ export function planTeam(match, team, dt) {
     }
   }
   // High press: one more player steps into the carrier's most dangerous passing lane.
-  let laneCutter = null, lanePoint = null;
+  let laneCutter = null, lanePoint = null, laneMate = null;
   if (owner && victim === owner && (tac.key === 'press' || team.pressCall > 0)) {
     let best = 1e9;
     for (const r of opps) {
@@ -196,7 +196,7 @@ export function planTeam(match, team, dt) {
       for (const p of field) {
         if (pressers.has(p) || p.role === 'DEF') continue;
         const d = dist(p, pt) - progressOf(match.teams[r.team], r.x) * 4;
-        if (d < best) { best = d; laneCutter = p; lanePoint = pt; }
+        if (d < best) { best = d; laneCutter = p; lanePoint = pt; laneMate = r; }
       }
     }
   }
@@ -215,6 +215,7 @@ export function planTeam(match, team, dt) {
 
   for (const p of field) {
     p.pressing = pressers.has(p);
+    p.cut = p === laneCutter ? { x: lanePoint.x, y: lanePoint.y, from: owner, to: laneMate } : null;
     if (p.human && (match.state === 'play' || match.state === 'restart')) continue;
     if (p.hasBall && match.state === 'play') continue; // the carrier steers itself (carrierDecision)
     const anchor = shape[p.role];

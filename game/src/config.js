@@ -3,6 +3,7 @@
 // (0 = far touchline, PITCH.W = near touchline), z is height above the grass.
 
 export const VIEW = { W: 1280, H: 800 };
+export const FONT = '"Bahnschrift", "Arial Narrow", "Roboto Condensed", "Segoe UI", Arial, sans-serif';
 
 export const PITCH = {
   L: 64,
@@ -22,8 +23,13 @@ export const PITCH = {
 export const GOAL_Y0 = PITCH.W / 2 - PITCH.goalW / 2;
 export const GOAL_Y1 = PITCH.W / 2 + PITCH.goalW / 2;
 
-// Broadcast camera: a pinhole camera behind the near touchline looking across the pitch.
-export const CAMERA = { focal: 1990, height: 92, nearDist: 108, horizon: -1030, cx: 640, lookX: 32 };
+// Broadcast camera behind the near touchline. zScale exaggerates heights (goals, ball flight)
+// to match the stylised 2.5-head players. Shots: wide, goalZoom, pressZoom.
+export const CAMERA = { focal: 2074, height: 106.7, nearDist: 108, horizon: -1334, cx: 640, lookX: 32, zScale: 1.6 };
+export const SHOTS = { wide: 1, goalZoom: 1.45, pressZoom: 1.35 };
+
+// Night Cup: Spotlight systems. Sweet spot = golden window of the shot charge ring.
+export const FLOW = { sweet: [0.72, 0.88], sweetSpeed: 1.18, chain: 3, clutchMinute: 85, fireTime: 9 };
 
 export const PHYS = {
   gravity: 9.81,

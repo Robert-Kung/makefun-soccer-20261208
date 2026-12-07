@@ -1,8 +1,10 @@
-// Match engine: kick-offs, open play, goals with slow motion, restarts, halves,
-// the compressed 90-minute clock and full match statistics.
-import { PITCH, PHYS, PLAYER, KEEPER, MATCH, TEAMS, TACTICS } from './config.js';
+// Match engine: kick-offs, open play, goals with slow motion, restarts, halves, the
+// compressed 90-minute clock, Perfect Charge strikes, Momentum / Pass Chain flow,
+// Clutch Time and full match statistics with a post-match grade.
+import { PITCH, PHYS, PLAYER, KEEPER, MATCH, TEAMS, TACTICS, FLOW } from './config.js';
 import { Rng } from './random.js';
 import { Ball, Net, predict } from './physics.js';
+import { createFlow, flowPass, flowRecovery, flowShot, flowGoal, flowTick, gradeMatch } from './grading.js';
 import { planTeam, planKeeper, carrierDecision, passOptions, maxSpeedOf, staminaFactor, keeperReach, toWorldX } from './tactics.js';
 
 const { L, W } = PITCH;
@@ -56,6 +58,10 @@ export class Match {
         celebrate: 0,
         celebrateSpot: null,
         charge: 0,
+        kickT: 0,
+        slideT: 0,
+        fire: false,
+        cut: null,
         human: false,
         hasBall: false,
         stats: makeStats(),
@@ -85,6 +91,8 @@ export class Match {
     this.crowd = { excite: 0.25, celebrate: 0, side: -1, flash: 0 };
     this.timeScale = 1;
     this.summary = null;
+    this.flow = createFlow();
+    this.clutch = false;
     this.waiting = true;
     this.preview = null;
     this.control = null;
@@ -154,6 +162,8 @@ export class Match {
     p.receiveT = 0;
     b.vx = 0; b.vy = 0; b.vz = 0; b.z = R; b.spin = 0;
     b.lastTouch = p;
+    b.hot = false;
+    if (p.team !== this.lastTeam) this.flow.chain[this.lastTeam] = 0;
     this.lastTeam = p.team;
     if (silent) return;
     const lp = this.lastPass;
@@ -161,6 +171,8 @@ export class Match {
       lp.p.stats.passOk++;
       this.teamStats[p.team].passOk++;
       this.assistFrom = { p: lp.p, t: this.time };
+      const n = flowPass(this.flow, p.team);
+      if (n >= FLOW.chain) this.emit('chain', { team: p.team, n, x: p.x, y: p.y });
     } else if (!lp || lp.team !== p.team) {
       this.assistFrom = null;
     }
@@ -178,23 +190,34 @@ export class Match {
     this.lastTeam = p.team;
   }
 
-  // Shot at the opponent goal. aimY/aimZ are the intended crossing point; exact skips error (scripted shots).
-  shoot(p, power, aimY, aimZ, exact = false) {
+  // Shot at the opponent goal. aimY/aimZ are the intended crossing point; exact skips error
+  // (scripted shots). A sweet-spot strike flies 18% faster with heavy inswinging spin.
+  shoot(p, power, aimY, aimZ, exact = false, sweet = false) {
     const team = this.teams[p.team];
     const b = this.ball;
-    const err = exact ? 0 : 0.35 + (1 - p.stamina) * 1.5 + Math.max(0, power - 0.86) * 5;
-    const ty = aimY + (exact ? 0 : this.rng.gauss(err * 0.55));
+    const err = exact ? 0 : sweet ? 0.4 * (0.35 + (1 - p.stamina) * 1.5) : 0.35 + (1 - p.stamina) * 1.5 + Math.max(0, power - FLOW.sweet[1]) * 5;
+    let ty = aimY + (exact ? 0 : this.rng.gauss(err * 0.55));
     const tz = clamp(aimZ + (exact ? 0 : this.rng.gauss(err * 0.32)), 0.25, 4);
-    const s = 15 + 17 * power;
-    const dx = team.goalX - p.x, dy = ty - p.y;
+    const s = (15 + 17 * power) * (sweet ? FLOW.sweetSpeed : 1);
+    const dx = team.goalX - p.x;
+    const t = (Math.hypot(dx, ty - p.y) / s) * (1 + Math.abs(dx) * 0.004);
+    let curl = clamp(((p.vx * (ty - p.y) - p.vy * dx) / (Math.hypot(dx, ty - p.y) || 1)) * -0.12, -2.2, 2.2);
+    if (sweet && Math.abs(dx) > Math.abs(ty - p.y)) {
+      // Bend toward the goal centre and start the ball outside the target to compensate
+      // (only for strikes travelling mainly along the pitch, where the curl acts across it).
+      const inward = Math.sign(W / 2 - ty) || 1;
+      curl = inward * Math.sign(dx) * 1.8;
+      ty -= inward * 0.5 * s * 1.8 * PHYS.magnus * t * t;
+    }
+    const dy = ty - p.y;
     const d = Math.hypot(dx, dy) || 1;
-    const t = (d / s) * (1 + d * 0.004);
     const vx = (dx / d) * s, vy = (dy / d) * s;
     const vz = (tz - R + 0.5 * PHYS.gravity * t * t) / t;
-    const curl = clamp(((p.vx * dy - p.vy * dx) / d) * -0.12, -2.2, 2.2);
     this.releaseBall(p);
     b.x = p.x + (dx / d) * 0.45; b.y = p.y + (dy / d) * 0.45; b.z = R;
     b.kick(vx, vy, vz, curl);
+    b.hot = sweet;
+    p.kickT = 0.3;
     p.face = Math.atan2(dy, dx);
     p.stamina = Math.max(0, p.stamina - 0.03 * power);
     const forecast = predict(b, 2.5);
@@ -202,10 +225,11 @@ export class Match {
     p.stats.shots++;
     this.teamStats[p.team].shots++;
     if (onTarget) { p.stats.sot++; this.teamStats[p.team].sot++; }
-    this.lastShot = { p, onTarget, t: this.time };
+    this.lastShot = { p, onTarget, sweet, t: this.time };
+    flowShot(this.flow, p.team, onTarget, sweet);
     this.guide = null;
     this.crowd.excite = Math.min(1, this.crowd.excite + 0.35);
-    this.emit('shot', { team: p.team, power, onTarget, x: b.x, y: b.y });
+    this.emit('shot', { team: p.team, power, onTarget, sweet, x: p.x, y: p.y });
   }
 
   // Ground pass or lofted through ball to a pass option.
@@ -226,6 +250,7 @@ export class Match {
     b.x = p.x + (dx / d) * 0.4; b.y = p.y + (dy / d) * 0.4; b.z = R;
     b.kick((dx / d) * s, (dy / d) * s, vz, 0);
     p.face = Math.atan2(dy, dx);
+    p.kickT = 0.22;
     p.stats.passes++;
     this.teamStats[p.team].passes++;
     this.lastPass = { p, team: p.team, t: this.time };
@@ -271,6 +296,7 @@ export class Match {
         this.clock += dt * GAME_SECONDS_PER_REAL;
         if (this.ball.owner) this.teamStats[this.ball.owner.team].possession += dt;
         else this.teamStats[this.lastTeam].possession += dt;
+        this.tickFlow(dt);
         if (this.half === 1 && this.clock >= 45 * 60) {
           this.clock = 45 * 60;
           this.state = 'halftime';
@@ -303,6 +329,17 @@ export class Match {
     gla.tactic = this.minute > 55 && diff < 0 ? 1 : diff > 0 && this.minute > 30 ? 2 : 0;
   }
 
+  // Momentum decay, ON FIRE ignition and the start of Clutch Time.
+  tickFlow(dt) {
+    const lit = flowTick(this.flow, dt);
+    if (lit >= 0) this.emit('fire', { team: lit, x: this.ball.x, y: this.ball.y });
+    for (const p of this.players) p.fire = this.flow.fireT[p.team] > 0;
+    if (!this.clutch && this.clock >= FLOW.clutchMinute * 60) {
+      this.clutch = true;
+      this.emit('clutch', {});
+    }
+  }
+
   finish() {
     this.state = 'fulltime';
     this.stateT = 0;
@@ -326,7 +363,7 @@ export class Match {
       p.rating = Math.min(10, r);
       if (p.rating > best) { best = p.rating; mvp = p; }
     }
-    return {
+    const summary = {
       score: this.score.slice(),
       winner,
       teams: this.teamStats.map((s, i) => ({
@@ -338,6 +375,8 @@ export class Match {
       mvp,
       goals: this.goalLog.slice(),
     };
+    summary.grade = gradeMatch(summary, this.flow);
+    return summary;
   }
 
   tickRestart(dt) {
@@ -399,7 +438,8 @@ export class Match {
       if (input.shootHeld) c.charge = Math.min(1, c.charge + dt / 0.85);
       this.preview = null;
       if (input.shootReleased) {
-        const power = Math.max(0.22, c.charge);
+        const sweet = c.charge >= FLOW.sweet[0] && c.charge <= FLOW.sweet[1];
+        const power = sweet ? 0.9 : Math.max(0.22, c.charge);
         let aimY;
         const gx = team.goalX;
         if (input.aim) {
@@ -408,7 +448,7 @@ export class Match {
         } else {
           aimY = m.y !== 0 ? W / 2 + Math.sign(m.y) * 2.3 : W / 2 + Math.sign(W / 2 - c.y || 1) * 1.5;
         }
-        this.shoot(c, power, aimY, 0.45 + power * 1.55);
+        this.shoot(c, power, aimY, sweet ? 1.8 : 0.45 + power * 1.55, false, sweet);
         c.charge = 0;
       } else if (input.pass || input.through) {
         const opts = passOptions(this, c, aimDir, input.through);
@@ -495,12 +535,12 @@ export class Match {
   movePlayers(dt) {
     const frozen = this.state === 'kickoff' || this.state === 'halftime';
     for (const p of this.players) {
-      p.kickLock -= dt; p.lungeT -= dt; p.receiveT -= dt; p.celebrate -= dt;
+      p.kickLock -= dt; p.lungeT -= dt; p.receiveT -= dt; p.celebrate -= dt; p.kickT -= dt; p.slideT -= dt;
       if (frozen) { p.vx *= 0.8; p.vy *= 0.8; continue; }
       if (p.dive) { this.moveDiver(p, dt); continue; }
       if (this.state === 'restart' && this.restart && this.restart.placed && p === this.restart.taker) { p.vx = 0; p.vy = 0; continue; }
       let wx, wy;
-      const top = maxSpeedOf(p) * (p.lungeT > 0 ? 1.35 : 1);
+      const top = maxSpeedOf(p) * (p.lungeT > 0 ? 1.35 : 1) * (p.fire ? 1.06 : 1);
       if (p.human && this.state !== 'goal' && this.state !== 'fulltime') {
         wx = (p.wantX || 0) * top; wy = (p.wantY || 0) * top;
       } else {
@@ -624,10 +664,15 @@ export class Match {
         o.kickLock = 0.6;
         b.kick((ax / ad) * 2.5 + d.vx * 0.5, (ay / ad) * 2.5 + d.vy * 0.5, 0, 0);
         b.lastTouch = d;
+        d.slideT = 0.45;
         d.stats.tackles++;
         this.teamStats[d.team].tackles++;
         this.lastPass = null;
         this.emit('tackle', { team: d.team, pinch, x: b.x, y: b.y });
+        if (d.pressing) {
+          flowRecovery(this.flow, d.team);
+          this.emit('recovery', { team: d.team, x: d.x, y: d.y });
+        }
         if (d.team === 0 && !d.isGK) this.setControl(d);
         return;
       }
@@ -648,7 +693,12 @@ export class Match {
       if (toward > 9) {
         const sp = b.speed;
         const shot = this.lastShot && this.time - this.lastShot.t < 3 && this.lastShot.p.team !== k.team;
-        if (shot && this.lastShot.onTarget) { k.stats.saves++; this.teamStats[k.team].saves++; this.lastShot.onTarget = false; }
+        if (shot && this.lastShot.onTarget) {
+          k.stats.saves++;
+          this.teamStats[k.team].saves++;
+          this.lastShot.onTarget = false;
+          if (this.clutch) this.flow.clutchSaves[k.team].push({ minute: Math.ceil(this.clock / 60), name: k.name.split(' ')[1] });
+        }
         if (sp < KEEPER.catchSpeed || this.rng.chance(0.25)) {
           this.giveBall(k);
           this.emit('save', { team: k.team, caught: true, x: b.x, y: b.y });
@@ -712,7 +762,11 @@ export class Match {
         m.celebrateSpot = { x: cx - (scoringTeam === 0 ? 1 : -1) * (2 + m.idx), y: scorer.celebrateSpot.y + (m.idx - 2.5) * 1.2 };
       }
     }
-    const entry = { team: scoringTeam, scorer, assist, minute: Math.max(1, Math.ceil(this.clock / 60)), own };
+    const ls = this.lastShot;
+    const sweet = !!(scorer && ls && ls.p === scorer && ls.sweet && this.time - ls.t < 3);
+    const entry = { team: scoringTeam, scorer, assist, minute: Math.max(1, Math.ceil(this.clock / 60)), own, chain: own ? 0 : this.flow.chain[scoringTeam], sweet };
+    flowGoal(this.flow, scoringTeam);
+    this.flow.chain = [0, 0];
     this.goalLog.push(entry);
     this.state = 'goal';
     this.stateT = 0;
@@ -752,6 +806,7 @@ export class Match {
       if (d < td) { td = d; taker = p; }
     }
     this.restart = { type, team, x, y, taker, placed: false };
+    this.flow.chain = [0, 0];
     this.state = 'restart';
     this.stateT = 0;
     this.lastPass = null;

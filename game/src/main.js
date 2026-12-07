@@ -1,7 +1,7 @@
 // Floodlight Pitch: Night Cup — boot, fixed-step main loop and screenshot mode.
 import { VIEW } from './config.js';
 import { Match } from './match.js';
-import { Renderer, unproject } from './renderer.js';
+import { Renderer } from './renderer.js';
 import { Hud } from './hud.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
@@ -18,7 +18,7 @@ const match = new Match(seed);
 const renderer = new Renderer(canvas);
 const audio = new Audio();
 const hud = new Hud(restart);
-const input = new Input(canvas, unproject);
+const input = new Input(canvas, (x, y) => renderer.cam.unproject(x, y));
 
 function fit() {
   const s = Math.min(window.innerWidth / VIEW.W, window.innerHeight / VIEW.H);
@@ -30,13 +30,13 @@ function fit() {
 function restart() {
   match.reset(seed);
   hud.hideOverlays();
-  renderer.particles.length = 0;
+  renderer.reset();
 }
 
 function dispatch(events) {
   for (const ev of events) {
     audio.play(ev);
-    renderer.onEvent(ev);
+    renderer.onEvent(ev, match);
     hud.onEvent(ev, match);
   }
 }
@@ -53,7 +53,7 @@ if (shot) {
   // Screenshot mode: stage the moment, draw it, then stop.
   document.body.classList.add('shot');
   const ctx = {
-    match, seed,
+    match, seed, cam: renderer.cam,
     step(inp) {
       step(inp);
       renderer.draw(match, STEP);
@@ -61,6 +61,7 @@ if (shot) {
     },
   };
   buildShot(shot, ctx);
+  renderer.cam.snap();
   renderer.draw(match, 0);
   hud.update(match, 0);
   document.body.dataset.shot = 'ready';

@@ -17,11 +17,12 @@ function stage(ctx, { minute, score, goals, solTactic = 0, positions }) {
   match.half = minute >= 45 ? 2 : 1;
   match.score = score.slice();
   match.teams[0].tactic = solTactic;
-  for (const [team, idx, min] of goals) {
+  for (const [team, idx, min, chain = 0] of goals) {
     const scorer = match.teams[team].players[idx];
     scorer.stats.goals++;
-    match.goalLog.push({ team, scorer, assist: null, minute: min, own: false });
+    match.goalLog.push({ team, scorer, assist: null, minute: min, own: false, chain, sweet: false });
   }
+  match.clutch = minute >= 85;
   for (const [team, idx, x, y, face, stamina] of positions) {
     const p = match.teams[team].players[idx];
     p.x = x; p.y = y; p.vx = 0; p.vy = 0;
@@ -80,6 +81,9 @@ const SHOTS = {
     });
     const carrier = m.teams[0].players[3];
     hold(ctx, carrier);
+    // Third pass of the move just arrived: chain tag, SOLARIS momentum maxed and ON FIRE.
+    Object.assign(m.flow, { chain: [3, 0], best: [3, 1], momentum: [1, 0.3], fireT: [6, 0] });
+    m.emit('chain', { team: 0, n: 3, x: carrier.x, y: carrier.y });
     const runner = m.teams[0].players[4];
     runner.runTarget = { x: 50, y: 13 }; runner.runT = 5;
     const wide = m.teams[0].players[2];
@@ -89,7 +93,7 @@ const SHOTS = {
     run(ctx, 15, input({ move: { x: 1, y: -1 } }));
   },
 
-  // 78': a rising strike rips into the top corner, net bulging, stadium erupting.
+  // 78': a sweet-spot strike rises into the top corner past a diving keeper — goalZoom close-up.
   goal(ctx) {
     const m = stage(ctx, {
       minute: 78,
@@ -103,10 +107,16 @@ const SHOTS = {
     const striker = m.teams[0].players[4];
     hold(ctx, striker);
     run(ctx, 8, input({ move: { x: 1, y: 0 } }));
-    striker.charge = 1;
-    m.shoot(striker, 1, GOAL_Y0 + 0.5, 1.85, true);
-    run(ctx, 140, IDLE, () => m.state === 'goal');
+    m.shoot(striker, 0.9, GOAL_Y0 + 0.7, 1.85, true, true);
+    const keeper = m.teams[1].players[0];
+    // The keeper commits to a full-stretch dive that the rising strike beats.
+    keeper.dive = { ty: GOAL_Y0 + 1.4, tz: 1.8, t: 0, dir: Math.sign(GOAL_Y0 - keeper.y) || -1, beaten: true };
+    let dive = null;
+    run(ctx, 140, IDLE, () => { dive = keeper.dive || dive; return m.state === 'goal'; });
     run(ctx, 12);
+    // Hold the beaten keeper at full stretch and the striker in the follow-through.
+    keeper.dive = dive && { ...dive, t: 0.5 };
+    striker.kickT = 0.2;
   },
 
   // 52' SOL 1-1 GLA: HIGH PRESS — two SOLARIS players pinch the GLACIER centre-back
@@ -144,14 +154,18 @@ const SHOTS = {
       return chase(i);
     };
     run(ctx, 90, jockey, freeze);
+    m.flow.pressRec[0] = 4;
+    const near = m.teams[0].players.filter((p) => p.pressing).sort((a, b) => Math.hypot(a.x - carrier.x, a.y - carrier.y) - Math.hypot(b.x - carrier.x, b.y - carrier.y));
+    if (near[0]) near[0].slideT = 0.3;
+    ctx.cam.pressZoom(carrier.x, carrier.y);
   },
 
-  // 90' FULL TIME, SOL 3-2 GLA: the statistics panel over a celebrating stadium.
+  // 90' FULL TIME, SOL 3-2 GLA: the grade card over a celebrating stadium.
   fulltime(ctx) {
     const m = stage(ctx, {
       minute: 89,
       score: [3, 2],
-      goals: [[0, 4, 23], [1, 4, 41], [0, 3, 66], [0, 4, 78], [1, 2, 86]],
+      goals: [[0, 4, 23], [1, 4, 41], [0, 3, 66, 3], [0, 4, 78], [1, 2, 81]],
       positions: [
         [0, 0, 5, 20, 0, 0.7], [0, 1, 24, 20, 0, 0.4], [0, 2, 36, 12, -0.4, 0.31], [0, 3, 38, 26, 0.4, 0.28], [0, 4, 41, 19, 0, 0.22],
         [1, 0, 62, 20, Math.PI, 0.8], [1, 1, 47, 21, Math.PI, 0.35], [1, 2, 44, 13, Math.PI, 0.3], [1, 3, 45, 29, Math.PI, 0.33], [1, 4, 30, 21, Math.PI, 0.29],
@@ -167,6 +181,7 @@ const SHOTS = {
       [1, 3, { assists: 1, shots: 2, sot: 1, tackles: 3, passes: 11, passOk: 8 }], [1, 4, { goals: 1, assists: 1, shots: 5, sot: 2, passes: 9, passOk: 6 }],
     ];
     for (const [team, idx, s] of per) Object.assign(m.teams[team].players[idx].stats, { goals: 0, ...s });
+    Object.assign(m.flow, { best: [4, 2], pressRec: [6, 3], sweet: [1, 0], clutchSaves: [[{ minute: 86, name: 'Okoro' }], []] });
     const fw = m.teams[0].players[4];
     hold(ctx, fw);
     run(ctx, 20, input({ move: { x: 1, y: 0 } }));

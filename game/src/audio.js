@@ -130,6 +130,11 @@ export class Audio {
     }
   }
 
+  // Rising bell arpeggio for sweet-spot strikes, pass chains and ON FIRE.
+  chime(freqs, peak) {
+    freqs.forEach((f, i) => this.tone({ type: 'triangle', freq: f, peak, attack: 0.005, decay: 0.35, delay: i * 0.06 }));
+  }
+
   groan() {
     this.noiseBurst({ type: 'bandpass', freq: 520, q: 1, peak: 0.25, attack: 0.15, decay: 1.2, sweep: 260 });
   }
@@ -159,7 +164,14 @@ export class Audio {
     switch (ev.type) {
       case 'whistle': this.whistle(ev.kind === 'full' ? 3 : ev.kind === 'half' ? 2 : 1, ev.kind !== 'start'); break;
       case 'pass': case 'through': this.kick(ev.lofted ? 0.35 : 0.18); break;
-      case 'shot': this.kick(0.5 + ev.power * 0.5); break;
+      case 'shot':
+        this.kick(0.5 + ev.power * 0.5);
+        if (ev.sweet) this.chime([880, 1320, 1760], 0.07);
+        break;
+      case 'chain': this.chime([660 + ev.n * 60, 990 + ev.n * 60], 0.05); break;
+      case 'recovery': this.tone({ type: 'square', freq: 330, to: 660, peak: 0.05, decay: 0.1 }); break;
+      case 'fire': this.chime([523, 659, 784, 1047], 0.06); this.cheer(false); break;
+      case 'clutch': this.whistle(1); this.tone({ type: 'sawtooth', freq: 110, to: 220, peak: 0.06, attack: 0.3, decay: 0.8 }); break;
       case 'post': this.post(ev.power); this.groan(); break;
       case 'net': this.net(ev.power); break;
       case 'goal': this.cheer(true); break;

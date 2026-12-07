@@ -19,6 +19,7 @@ export class Ball {
     this.heading = 0;
     this.inGoal = -1;
     this.live = true;
+    this.hot = false;
     if (this.owner) this.owner.hasBall = false;
     this.owner = null;
     this.trail.length = 0;
@@ -36,6 +37,7 @@ export class Ball {
     this.vx = vx; this.vy = vy; this.vz = vz;
     this.spin = spin;
     this.owner = null;
+    this.hot = false;
   }
 
   // Advances one fixed step. Returns null, {type:'goal', goal} or {type:'out', edge, x, y}.
@@ -47,7 +49,7 @@ export class Ball {
     if (!this.live && this.inGoal >= 0) return result;
     if (this.speed > 11 || this.z > 1.2) {
       this.trail.push({ x: this.x, y: this.y, z: this.z });
-      if (this.trail.length > 22) this.trail.shift();
+      if (this.trail.length > 30) this.trail.shift();
     } else if (this.trail.length) {
       this.trail.shift();
     }
