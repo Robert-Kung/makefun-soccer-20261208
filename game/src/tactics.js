@@ -6,24 +6,31 @@ import { crossingAt } from './physics.js';
 const { L, W } = PITCH;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-// Trailing sides run in behind more and shoot from further out, sooner.
 const behind = (match, i) => match.score[i] < match.score[1 - i];
 
 export const tacticOf = (team) => TACTICS[team.tactic];
 
-// Team-relative frame: fx = 0 at own goal line, 1 at the opponent's.
+// Three switchable 6v6 shapes laid over the tactic anchors: [fx shift, fy] per role.
+export const FORMS = [
+	{ key: '2-2-1', label: 'FLAT BACK TWO', mod: {} },
+	{ key: '1-3-1', label: 'MIDFIELD THREE', mod: { LCB: [0.02, 0.5], RCB: [0.2, 0.5], LM: [0, 0.13], RM: [0, 0.87] } },
+	{ key: '2-1-2', label: 'TWIN STRIKERS', mod: { LM: [0.07, 0.5], RM: [0.22, 0.72], ST: [0.03, 0.3] } },
+];
+export function anchorOf(team, shape, role) {
+	const a = shape[role], m = FORMS[team.form || 0].mod[role];
+	return m ? [Math.min(0.92, a[0] + m[0]), m[1]] : a;
+}
+
 export const toWorldX = (team, fx) => (team.dir > 0 ? fx * L : L - fx * L);
 export const progressOf = (team, x) => (team.dir > 0 ? x / L : 1 - x / L);
 
-// Stamina scales top speed, tackle bite and shooting accuracy.
 export const staminaFactor = (p) => 0.7 + 0.3 * clamp(p.stamina, 0, 1);
 
 export function maxSpeedOf(p) {
 	const base = p.sprint && p.stamina > 0.06 ? PLAYER.sprint : PLAYER.speed;
-	return base * staminaFactor(p) * (p.hasBall ? 0.9 : 1);
+	return base * staminaFactor(p) * (p.hasBall ? 0.9 : 1) * (p.pace || 1);
 }
 
-// Closest distance from any opponent to the segment a -> b (how open a pass lane is).
 export function laneOpenness(opponents, a, b) {
 	const dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy || 1;
 	let best = 99;
@@ -31,7 +38,6 @@ export function laneOpenness(opponents, a, b) {
 		let t = ((o.x - a.x) * dx + (o.y - a.y) * dy) / len2;
 		if (t < 0.04) continue;
 		t = Math.min(1, t);
-		// Defenders far along a long lane have more time to step in.
 		best = Math.min(best, Math.hypot(a.x + dx * t - o.x, a.y + dy * t - o.y) - t * 0.6);
 	}
 	return best;
@@ -43,14 +49,12 @@ function nearestDist(list, pt) {
 	return best;
 }
 
-// Deepest outfield opponent from this team's attacking point of view.
 function lastLine(match, team) {
 	let deepest = 0;
 	for (const o of match.teams[1 - team.index].players) if (!o.isGK) deepest = Math.max(deepest, progressOf(team, o.x));
 	return deepest;
 }
 
-// Ranked pass options. `aim` (unit vector) biases toward where the human is pointing.
 export function passOptions(match, p, aim = null, throughOnly = false) {
 	const team = match.teams[p.team], opps = match.teams[1 - p.team].players, tac = tacticOf(team), out = [];
 	for (const m of team.players) {
@@ -69,7 +73,6 @@ export function passOptions(match, p, aim = null, throughOnly = false) {
 			o.y = clamp(o.y, 1.2, W - 1.2);
 			const d = Math.hypot(o.x - p.x, o.y - p.y), open = laneOpenness(opps, p, o), space = nearestDist(opps, o);
 			let score = (o.x - p.x) * team.dir * 0.08 + Math.min(open, 3.5) * 0.6 + Math.min(space, 6) * 0.2;
-			// Short, clean passes to a free team-mate are the bread and butter of 6-a-side.
 			if (d > 6 && d < 18) score += 0.5;
 			if (d > 22) score -= (d - 22) * 0.1;
 			if (open < 1.3 && !o.through) score -= 2.4;
@@ -87,7 +90,6 @@ export function passOptions(match, p, aim = null, throughOnly = false) {
 	return out.sort((a, b) => b.score - a.score);
 }
 
-// Steering for a dribbling AI: toward goal, away from close opponents.
 function dribbleTarget(match, p) {
 	const team = match.teams[p.team];
 	let dx = team.dir, dy = (W / 2 - p.y) * 0.03;
@@ -105,7 +107,6 @@ function dribbleTarget(match, p) {
 	return { x: p.x + (dx / n) * 4, y: p.y + (dy / n) * 4 };
 }
 
-// What an AI ball carrier does next: strike in the final third, else move it on quickly.
 export function carrierDecision(match, p) {
 	const team = match.teams[p.team], rng = match.rng, opps = match.teams[1 - p.team].players;
 	const goal = { x: team.goalX, y: W / 2 }, dGoal = dist(p, goal), pressure = nearestDist(opps, p);
@@ -120,7 +121,6 @@ export function carrierDecision(match, p) {
 			return { type: 'shoot', power: clamp(0.45 + dGoal / 30 + rng.range(0, 0.12), 0.5, 0.95), aimY, aimZ: rng.range(0.3, 1.7) };
 		}
 	}
-	// Brief composure, unless a presser is already on top of the carrier.
 	if (!p.isGK && p.holdT < 0.22 && pressure > 1.8) return { type: 'dribble', target: dribbleTarget(match, p) };
 	const need = p.isGK ? 0 : pressure < 2.2 ? 1.1 : 1.5;
 	const best = passOptions(match, p).find((o) => o.open >= need);
@@ -129,8 +129,6 @@ export function carrierDecision(match, p) {
 	return { type: 'dribble', target: dribbleTarget(match, p) };
 }
 
-// Off-ball support: an open angle 8-18 m from the carrier, near the formation anchor,
-// with a clean lane and no team-mate standing on it.
 function supportSpot(match, team, p, o, ax, ay) {
 	const opps = match.teams[1 - team.index].players, a0 = Math.atan2(ay - o.y, ax - o.x);
 	let best = { x: ax, y: ay }, bs = -1e9;
@@ -147,7 +145,6 @@ function supportSpot(match, team, p, o, ax, ay) {
 	return best;
 }
 
-// Where a loose ball will be reachable on the ground.
 function landingPoint(ball) {
 	let t = 0.25;
 	if (ball.z > 0.6 && ball.vz > -50) {
@@ -158,14 +155,12 @@ function landingPoint(ball) {
 	return { x: clamp(ball.x + ball.vx * t, 0.5, L - 0.5), y: clamp(ball.y + ball.vy * t, 0.5, W - 0.5) };
 }
 
-// Sets target / sprint / pressing / runTarget for every AI outfield player of a team.
 export function planTeam(match, team, dt) {
 	const tac = tacticOf(team), ball = match.ball, owner = ball.owner, rng = match.rng, guide = match.guide;
 	const opps = match.teams[1 - team.index].players, field = team.players.filter((p) => !p.isGK);
 	const attacking = owner ? owner.team === team.index : match.lastTeam === team.index;
 	const shape = attacking ? tac.att : tac.def, bfx = progressOf(team, ball.x), live = match.state === 'play' || match.state === 'restart';
 
-	// Pressers close down the opposing carrier, or the receiver of a pass in flight.
 	const pressers = [];
 	const victim = owner ? (owner.team !== team.index && !owner.isGK ? owner : null)
 		: guide && guide.team !== team.index && !guide.mate.isGK ? guide.mate : null;
@@ -175,7 +170,6 @@ export function planTeam(match, team, dt) {
 			if (dist(p, victim) < tac.pressRange || !pressers.length || team.pressCall > 0) pressers.push(p);
 		}
 	}
-	// High press: one more player steps into the carrier's most dangerous passing lane.
 	let cutter = null, cutPt = null, cutMate = null;
 	if (owner && victim === owner && (tac.key === 'press' || team.pressCall > 0)) {
 		let best = 1e9;
@@ -189,7 +183,6 @@ export function planTeam(match, team, dt) {
 			}
 		}
 	}
-	// Loose-ball chaser.
 	let chaser = null;
 	if (!owner && ball.live && match.state === 'play') {
 		const spot = landingPoint(ball);
@@ -208,7 +201,8 @@ export function planTeam(match, team, dt) {
 		p.cut = p === cutter ? { x: cutPt.x, y: cutPt.y, from: owner, to: cutMate } : null;
 		if (p.human && live) continue;
 		if (p.hasBall && match.state === 'play') continue; // the carrier steers itself (carrierDecision)
-		const anchor = shape[p.role];
+		if (p.setSpot && match.state === 'restart') { p.target.x = p.setSpot.x; p.target.y = p.setSpot.y; p.sprint = true; continue; }
+		const anchor = anchorOf(team, shape, p.role);
 		let tx = toWorldX(team, clamp(anchor[0] + (bfx - 0.5) * 0.34, 0.05, 0.94)), ty = clamp(anchor[1] + (ball.y / W - 0.5) * 0.28, 0.06, 0.94) * W;
 		p.sprint = false;
 
@@ -230,12 +224,10 @@ export function planTeam(match, team, dt) {
 			p.runTarget = { x: cutPt.x, y: cutPt.y };
 			tx = cutPt.x; ty = cutPt.y; p.sprint = true;
 		} else if (attacking) {
-			// Off-ball runs in behind; everyone else offers a clean angle to the carrier.
 			p.runT -= dt;
 			if (p.runT <= 0) p.runTarget = null;
 			if (!p.runTarget && p.line > 1 && owner && owner !== p && rng.chance(tac.runRate * dt * (behind(match, team.index) ? 1.1 : 0.7))) {
 				const rx = toWorldX(team, clamp(lastLine(match, team) + 0.09, 0.3, 0.92));
-				// Wide mids overlap down their touchline; the striker attacks the channels.
 				const ry = p.line === 2 ? (anchor[1] < 0.5 ? 4 : W - 4) + rng.range(-1.5, 1.5) : ty + rng.range(-5, 5);
 				p.runTarget = { x: rx, y: clamp(ry, 3, W - 3) };
 				p.runT = rng.range(1.8, 2.8);
@@ -247,7 +239,6 @@ export function planTeam(match, team, dt) {
 			}
 		} else {
 			p.runTarget = null;
-			// Goal-side marking of the nearest free attacker in our zone (one marker each).
 			let mark = null, md = 9;
 			for (const o of opps) {
 				if (o.isGK || o === owner || marked.has(o)) continue;
@@ -262,7 +253,6 @@ export function planTeam(match, team, dt) {
 		}
 		if (p.receiveT > 0 && p.receiveSpot) { tx = p.receiveSpot.x; ty = p.receiveSpot.y; p.sprint = true; }
 
-		// Keep spacing from team-mates so six shirts never stack into one blob.
 		if (p !== chaser && !p.pressing) {
 			for (const m of field) {
 				const d = Math.hypot(tx - m.x, ty - m.y);
@@ -277,7 +267,6 @@ export function planTeam(match, team, dt) {
 	}
 }
 
-// Goalkeeper: angle-bisector positioning, claiming loose balls, reacting to shots with a dive.
 export function planKeeper(match, k, dt) {
 	const team = match.teams[k.team], ball = match.ball, gx = team.ownGoalX, into = team.dir;
 	if (k.hasBall) return;
@@ -289,7 +278,6 @@ export function planKeeper(match, k, dt) {
 		if (k.reactT > KEEPER.reaction / skill) {
 			const c = crossingAt(ball, k.x);
 			if (c && Math.abs(c.y - W / 2) < PITCH.goalW / 2 + 1.8 && c.z < 3.2) {
-				// Can the keeper physically get across in time? High balls shrink the stretch.
 				const need = Math.abs(c.y - k.y);
 				const stretch = (KEEPER.dive * clamp(c.t, 0, 0.45) + KEEPER.diveReach * (c.z > 1.6 ? 0.72 : 1)) * skill;
 				const beaten = need > stretch || (need > stretch * 0.72 && match.rng.chance(0.45 / skill));
@@ -310,5 +298,4 @@ export function planKeeper(match, k, dt) {
 	k.sprint = dBall < 20;
 }
 
-// Reach of a goalkeeper this frame (diving keepers stretch further).
 export const keeperReach = (k) => (k.dive ? KEEPER.diveReach : KEEPER.reach);

@@ -1,18 +1,16 @@
-/* THE RISO CUP — risograph poster overlay. Logical stage 1280x800, scaled to fit. */
-:root{--paper:#F4EFE2;--paper2:#E8DCC3;--ink:#14181F;--red:#E63928;--indigo:#1A2B6D;--yel:#F4C430;--kr:#FF3B28;--ky:#FFE033;--co:#1F49C7;--dim:#4A4F5A;--hard:4px 4px 0 var(--ink);--hard-lg:7px 7px 0 var(--ink);--display:Impact,Haettenschweiler,"Arial Narrow Bold","Liberation Sans Narrow","DejaVu Sans Condensed",sans-serif;--mono:"Courier New",Consolas,"Liberation Mono","DejaVu Sans Mono",monospace;--s:1}
+/* THE RISO CUP v5.3 — risograph poster overlay: scoreboard, cup stamp, penalty board, bracket, menu. */
+:root{--paper:#F4EFE2;--paper2:#E8DCC3;--ink:#14181F;--red:#E63928;--indigo:#1A2B6D;--yel:#F4C430;--kr:#FF3B28;--ky:#FFE033;--co:#1F49C7;--dim:#4A4F5A;--opp:#FFE033;--oi:#14181F;--hard:4px 4px 0 var(--ink);--hard-lg:7px 7px 0 var(--ink);--display:Impact,Haettenschweiler,"Arial Narrow Bold","Liberation Sans Narrow","DejaVu Sans Condensed",sans-serif;--mono:"Courier New",Consolas,"Liberation Mono","DejaVu Sans Mono",monospace;--s:1}
 *{box-sizing:border-box}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--paper2);color:var(--ink);font-family:var(--mono);user-select:none}
 .stage{position:absolute;left:50%;top:50%;width:1280px;height:800px;transform:translate(-50%,-50%) scale(var(--s));overflow:hidden;background:var(--paper)}
 #view{position:absolute;inset:0;width:1280px;height:800px;display:block;cursor:crosshair}
 kbd{font:700 9px/1 var(--mono)}
 [hidden]{display:none!important}
-
-/* slanted colour-block scoreboard + clock tag with momentum ticks */
 .sb{position:absolute;left:30px;top:22px;display:flex;filter:drop-shadow(4px 4px 0 var(--ink));pointer-events:none}
 .blk{display:flex;align-items:center;margin-left:-3px;border:3px solid var(--ink);transform:skewX(-14deg);font-family:var(--display);color:var(--paper)}
 .blk>*{display:block;transform:skewX(14deg)}
 .home{background:var(--kr);padding:0 20px 0 24px}
-.away{background:var(--ky);padding:0 24px 0 20px;color:var(--ink)}
+.away{background:var(--opp);padding:0 24px 0 20px;color:var(--oi)}
 .team{font-size:25px;line-height:1;letter-spacing:.04em}
 .team small{display:block;margin-top:5px;font:700 9px/1 var(--mono);letter-spacing:.24em}
 .num{background:var(--paper);color:var(--ink);padding:0 20px}
@@ -29,27 +27,25 @@ kbd{font:700 9px/1 var(--mono)}
 .mom span:first-child{flex-direction:row-reverse}
 .mom i{width:6px;height:8px;border:1.5px solid var(--ink);background:var(--paper)}
 #mom-home i.on{background:var(--kr)}
-#mom-away i.on{background:var(--ky)}
+#mom-away i.on{background:var(--opp)}
 .mom em{font:700 8px/1 var(--mono);font-style:normal;letter-spacing:.12em}
 .mom.fire em{padding:2px 5px;background:var(--kr);color:var(--ky);border:1.5px solid var(--ink);box-shadow:2px 2px 0 var(--ink);font-size:10px;letter-spacing:.08em;white-space:nowrap}
 .mast{position:absolute;right:24px;top:16px;padding:5px 10px 4px;text-align:right;background:var(--paper);border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink);font:700 9.5px/1.5 var(--mono);letter-spacing:.24em;pointer-events:none}
 .mast big{display:block;font:400 34px/.95 var(--display);letter-spacing:.02em}
 .mast big span{color:var(--red)}
-
-/* toast + compact GOAL! banner at the top, clear of both goals */
 .toast{position:absolute;top:198px;left:640px;z-index:6;padding:6px 14px;background:var(--paper);border:3px solid var(--ink);box-shadow:var(--hard);font:700 14px/1 var(--mono);letter-spacing:.18em;white-space:nowrap;opacity:0;transform:translate(-50%,-6px) rotate(-2deg);transition:opacity .2s,transform .2s;pointer-events:none}
 .toast.show{opacity:1;transform:translate(-50%,0) rotate(-2deg)}
 .toast.akn{background:var(--kr);color:var(--paper)}
-.toast.air{background:var(--ky);color:var(--ink)}
+.toast.air{background:var(--opp);color:var(--oi)}
 .goal-banner{position:absolute;left:700px;top:20px;z-index:6;padding:4px 22px 6px;text-align:center;background:var(--red);border:3px solid var(--ink);box-shadow:var(--hard-lg);color:var(--paper);opacity:0;transform:translateX(-50%) rotate(-3deg) scale(.6);transition:opacity .2s,transform .3s cubic-bezier(.2,1.6,.4,1);pointer-events:none}
 .goal-banner.show{opacity:1;transform:translateX(-50%) rotate(-3deg)}
 .goal-banner.akn{background:var(--kr)}
-.goal-banner.air{background:var(--ky);color:var(--ink)}
+.goal-banner.air{background:var(--opp);color:var(--oi)}
+.goal-banner.sp{background:var(--paper);color:var(--ink)}
+.goal-banner.sp h1{font-size:38px;text-shadow:3px 2px 0 var(--red)}
 .goal-banner h1{margin:0;font:italic 400 46px/1 var(--display);letter-spacing:.06em;text-shadow:3px 2px 0 var(--yel)}
 .goal-banner.air h1{text-shadow:3px 2px 0 var(--paper)}
 .goal-banner p{margin:2px 0 0;font:700 10px/1.2 var(--mono);letter-spacing:.14em;white-space:nowrap}
-
-/* bottom strip: player card, possession plate, tactics + minimap deck — all on paper, above the pitch */
 .who,.poss,.deck{position:absolute;z-index:5;background:var(--paper);border:3px solid var(--ink);box-shadow:var(--hard-lg)}
 .who{left:24px;bottom:16px;display:flex;width:330px;pointer-events:none}
 .no{min-width:62px;padding:7px 12px 3px;text-align:center;background:var(--kr);color:var(--paper);border-right:3px solid var(--ink);font:400 40px/1 var(--display)}
@@ -65,7 +61,8 @@ kbd{font:700 9px/1 var(--mono)}
 .poss{left:372px;bottom:14px;width:448px;padding:6px 10px 7px;font:700 11px/1 var(--mono);letter-spacing:.14em;pointer-events:none}
 .poss .row{display:flex;justify-content:space-between}
 .poss .row b{font-size:13px}
-.bar{display:flex;height:14px;margin-top:5px;background:var(--ky);border:2.5px solid var(--ink)}
+.poss i{font-style:normal}
+.bar{display:flex;height:14px;margin-top:5px;background:var(--opp);border:2.5px solid var(--ink)}
 .bar i{display:block;width:50%;height:100%;background:var(--kr);border-right:2.5px solid var(--ink);transition:width .3s}
 .keys{display:flex;justify-content:center;gap:5px;margin:7px 0 0;padding:0;list-style:none;font:700 11px/1 var(--mono);letter-spacing:0;white-space:nowrap}
 .keys kbd{margin-right:2px;padding:1px 2px;background:var(--ky);border:1.5px solid var(--ink);font-size:11px}
@@ -83,10 +80,8 @@ kbd{font:700 9px/1 var(--mono)}
 .press-state.on{color:var(--red)}
 .radar{width:132px;height:86px;border:2.5px solid var(--ink);display:block}
 .kickoff-hint{position:absolute;left:50%;bottom:84px;padding:7px 14px;background:var(--yel);border:3px solid var(--ink);box-shadow:var(--hard);font:700 12px/1 var(--mono);letter-spacing:.14em;white-space:nowrap;transform:translateX(-50%) rotate(-1.5deg);animation:pulse 1.2s steps(2) infinite}
-
-/* full-time poster card, centred on the pitch so both goals stay visible */
-.fulltime{position:absolute;inset:0;z-index:8;display:flex;justify-content:center;align-items:flex-start;padding-top:140px;background:rgba(244,239,226,.16)}
-.ft-card{position:relative;width:520px;padding:14px 18px 16px;background:var(--paper);border:3px solid var(--ink);box-shadow:var(--hard-lg);animation:rise .35s steps(4)}
+.fulltime{position:absolute;inset:0;z-index:8;display:flex;justify-content:center;align-items:flex-start;gap:18px;padding-top:150px;background:rgba(244,239,226,.16)}
+.ft-card{position:relative;width:500px;padding:14px 18px 16px;background:var(--paper);border:3px solid var(--ink);box-shadow:var(--hard-lg);animation:rise .35s steps(4)}
 .ft-head{padding-right:124px}
 .ft-head>span{font:700 10px/1 var(--mono);letter-spacing:.24em;color:var(--red)}
 .ft-head h2{display:flex;align-items:center;gap:10px;margin:6px 0 0;font:400 18px/1 var(--display);letter-spacing:.04em;white-space:nowrap}
@@ -101,17 +96,17 @@ kbd{font:700 9px/1 var(--mono)}
 .ft-medals li{min-width:0;display:flex;flex-direction:column;gap:4px;padding:7px 6px;text-align:center;background:var(--yel);border:3px solid var(--ink);box-shadow:var(--hard)}
 .ft-medals li:nth-child(2){background:var(--paper)}
 .ft-medals li:nth-child(3){background:var(--red);color:var(--paper)}
-.ft-medals b{font:400 15px/1 var(--display);letter-spacing:.04em}
+.ft-medals b{font:400 13.5px/1 var(--display);letter-spacing:.04em}
 .ft-medals b,.ft-medals small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ft-medals small{font:700 8.5px/1 var(--mono);letter-spacing:.06em}
 .ft-stats{display:flex;flex-direction:column;gap:5px}
-.ft-row{display:grid;grid-template-columns:86px 40px 1fr 40px;align-items:center;gap:8px}
+.ft-row{display:grid;grid-template-columns:104px 40px 1fr 40px;align-items:center;gap:8px}
 .ft-row>span{padding:2px 4px;background:var(--paper);border:2px solid var(--ink);font:700 9px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;text-align:center}
 .ft-row>b{text-align:center;font:400 16px/1 var(--display);color:var(--kr)}
 .ft-row>b:last-child{color:var(--co)}
 .ft-bar{display:flex;height:15px;background:var(--paper);border:2px solid var(--ink)}
 .ft-bar i.l{background:var(--kr);border-right:2px solid var(--ink)}
-.ft-bar i.r{background:var(--ky)}
+.ft-bar i.r{background:var(--opp)}
 .ft-foot{display:flex;align-items:center;gap:12px;margin-top:12px}
 .ft-mvp{flex:1;min-width:0;display:flex;align-items:center;gap:7px;font:700 10px/1 var(--mono);white-space:nowrap;overflow:hidden}
 .mvp-badge{padding:3px 5px;background:var(--ink);color:var(--paper);letter-spacing:.14em}
@@ -122,9 +117,48 @@ kbd{font:700 9px/1 var(--mono)}
 .play-again kbd{margin-left:6px;padding:2px 4px;background:var(--paper);color:var(--ink);border:2px solid var(--ink)}
 .play-again:hover{transform:translate(-1px,-1px);box-shadow:5px 5px 0 var(--ink)}
 .play-again:focus-visible{outline:3px dashed var(--indigo);outline-offset:3px}
-
 @keyframes blink{50%{background:var(--paper)}}
 @keyframes pulse{50%{background:var(--paper)}}
 @keyframes rise{from{transform:translateY(24px) rotate(-2deg);opacity:0}}
 @keyframes jolt{50%{transform:translateY(-4px) rotate(-4deg)}}
 body.shot *{animation:none!important;transition:none!important}
+.cupline{position:absolute;left:346px;top:101px;display:flex;align-items:center;gap:7px;pointer-events:none}
+.cupline b{padding:5px 9px 4px;background:var(--red);color:var(--paper);border:3px solid var(--ink);box-shadow:var(--hard);font:400 17px/1 var(--display);letter-spacing:.08em;transform:rotate(-3deg)}
+.cupline span{padding:4px 8px 3px;background:var(--paper);border:3px solid var(--ink);box-shadow:var(--hard);font:400 19px/1 var(--display);letter-spacing:.06em}
+.pens{position:absolute;left:720px;top:104px;z-index:5;padding:6px 12px;background:var(--paper);border:3px solid var(--ink);box-shadow:var(--hard-lg);transform:translateX(-50%) rotate(-1deg);pointer-events:none}
+.pens p{display:flex;align-items:center;gap:7px;margin:2px 0}
+.pens b{width:42px;font:400 18px/1 var(--display);letter-spacing:.06em}
+.pens span{display:flex;gap:6px}
+.pens i{position:relative;width:20px;height:20px;border:2.5px solid var(--ink);border-radius:50%;background:var(--paper)}
+.pens p:first-child i.g{background:var(--kr)}
+.pens p+p i.g{background:var(--opp)}
+.pens i.x::after{content:"×";position:absolute;inset:-6px 0 0;text-align:center;font:700 22px/1 var(--mono);color:var(--red)}
+.fms{display:flex;gap:5px;margin:5px 0}
+.fm{flex:1;padding:4px 0 3px;background:var(--paper);border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink);font:400 15px/1 var(--display);letter-spacing:.06em;cursor:pointer}
+.fm.on{background:var(--kr);color:var(--paper)}
+.ft-cup{width:610px;padding:12px 14px 14px;background:var(--paper);border:3px solid var(--ink);box-shadow:var(--hard-lg);animation:rise .35s steps(4)}
+.ft-cup h3{margin:0 0 10px;font:400 24px/1 var(--display);letter-spacing:.05em}
+.bk{display:grid;grid-template-columns:1.3fr 1.1fr 1.1fr .9fr;gap:10px}
+.bk{margin-top:16px}
+.col{position:relative;display:flex;flex-direction:column;justify-content:space-around;gap:8px}
+.col>small{position:absolute;top:-16px;font:700 10px/1 var(--mono);letter-spacing:.24em;color:var(--red)}
+.tie{background:var(--paper);border:2.5px solid var(--ink);box-shadow:3px 3px 0 var(--ink)}
+.tie.me{border-color:var(--red);box-shadow:3px 3px 0 var(--red)}
+.tie.tbd{padding:10px;text-align:center;font:700 11px/1 var(--mono);color:var(--dim)}
+.tie p{display:flex;align-items:center;gap:6px;margin:0;padding:4px 6px;font:400 15px/1 var(--display);letter-spacing:.03em}
+.tie p+p{border-top:1.5px dashed var(--ink)}
+.tie p.w{background:#FBE7A1}
+.tie p.l{color:var(--dim)}
+.tie p i{flex:none;width:11px;height:11px;border:2px solid var(--ink)}
+.tie p span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tie em{display:block;padding:2px 6px 3px;border-top:1.5px solid var(--ink);font:700 10px/1.2 var(--mono);font-style:normal;letter-spacing:.06em}
+.tie em.pk{background:var(--red);color:var(--paper)}
+.champ .cup{padding:16px 6px;text-align:center;background:var(--yel);border:3px solid var(--ink);box-shadow:4px 4px 0 var(--red);font:400 19px/1.1 var(--display);letter-spacing:.02em;transform:rotate(-4deg)}
+.menu{position:absolute;inset:0;z-index:9;display:flex;justify-content:center;align-items:center;background:rgba(244,239,226,.5)}
+.mn-card{width:860px;padding:18px 22px 20px;background:var(--paper);border:3px solid var(--ink);box-shadow:var(--hard-lg)}
+.mn-card>small,.mn-card>p{font:700 11px/1.4 var(--mono);letter-spacing:.2em}
+.mn-card h2{margin:4px 0;font:400 72px/.9 var(--display)}
+.mn-card h2 span{color:var(--red)}
+.mn-btns{display:flex;gap:14px;margin:12px 0 26px}
+.stage:has(.menu:not([hidden])) .kickoff-hint{display:none}
+.play-again.alt{background:var(--yel);color:var(--ink)}

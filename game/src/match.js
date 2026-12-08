@@ -4,13 +4,15 @@ import { PITCH, PHYS, PLAYER, KEEPER, MATCH, TEAMS, TACTICS, FLOW, ROLE_LINE } f
 import { Rng } from './random.js';
 import { Ball, Net, predict } from './physics.js';
 import { createFlow, flowPass, flowRecovery, flowShot, flowGoal, flowTick, gradeMatch } from './grading.js';
-import { planTeam, planKeeper, carrierDecision, passOptions, maxSpeedOf, staminaFactor, keeperReach, toWorldX } from './tactics.js';
+import { planTeam, planKeeper, carrierDecision, passOptions, maxSpeedOf, staminaFactor, keeperReach, toWorldX, anchorOf, FORMS } from './tactics.js';
+import { ballOut, tickRestart, foul, deliver, aimCorner } from './setpieces.js';
+import { startShootout, tickShootout } from './shootout.js';
 
 const { L, W } = PITCH;
 const R = PHYS.ballR;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const GAME_SECONDS_PER_REAL = (MATCH.minutes * 60) / MATCH.realSeconds;
-export const NO_INPUT = { move: { x: 0, y: 0 }, sprint: false, shootHeld: false, shootReleased: false, pass: false, through: false, press: false, switch: false, tactic: null, aim: null, any: false };
+export const NO_INPUT = { move: { x: 0, y: 0 }, sprint: false, shootHeld: false, shootReleased: false, pass: false, through: false, press: false, switch: false, tactic: null, form: null, aim: null, any: false };
 
 function makeStats() {
 	return { goals: 0, assists: 0, shots: 0, sot: 0, passes: 0, passOk: 0, tackles: 0, saves: 0 };
@@ -22,7 +24,7 @@ export class Match {
 		this.ball = new Ball();
 		this.nets = [new Net(0), new Net(1)];
 		this.teams = TEAMS.map((cfg, index) => ({
-			index, cfg, dir: index === 0 ? 1 : -1, goalX: index === 0 ? L : 0, ownGoalX: index === 0 ? 0 : L, tactic: 0, pressCall: 0,
+			index, cfg, dir: index === 0 ? 1 : -1, goalX: index === 0 ? L : 0, ownGoalX: index === 0 ? 0 : L, tactic: 0, base: 0, form: 0, pressCall: 0,
 			players: cfg.roster.map((r, idx) => ({
 				id: `${cfg.id}-${r.num}`, team: index, idx, num: r.num, name: r.name, role: r.role, line: ROLE_LINE[r.role], isGK: r.role === 'GK',
 				x: 0, y: 0, vx: 0, vy: 0, face: index === 0 ? 0 : Math.PI, anim: 0, stamina: 1, target: { x: 0, y: 0 },
@@ -37,12 +39,12 @@ export class Match {
 	reset(seed = this.seed) {
 		Object.assign(this, {
 			rng: new Rng(seed), score: [0, 0], clock: 0, half: 1, time: 0, events: [], goalLog: [],
-			teamStats: [0, 1].map(() => ({ ...makeStats(), possession: 0, corners: 0 })),
+			teamStats: [0, 1].map(() => ({ ...makeStats(), possession: 0, corners: 0, fouls: 0, yc: 0 })), so: null, pens: null,
 			lastTeam: 0, lastPass: null, assistFrom: null, lastShot: null, guide: null, restart: null, crowd: { excite: 0.25, celebrate: 0, side: -1 },
 			timeScale: 1, summary: null, flow: createFlow(), clutch: false, waiting: true, preview: null, control: null, trapOn: null,
 		});
-		for (const p of this.players) Object.assign(p, { stats: makeStats(), stamina: 1, human: false });
-		for (const t of this.teams) { t.tactic = 0; t.pressCall = 0; }
+		for (const p of this.players) Object.assign(p, { stats: makeStats(), stamina: 1, human: false, fouls: 0, yc: false, setSpot: null });
+		for (const t of this.teams) { t.tactic = t.base; t.pressCall = 0; }
 		this.setKickoff(0);
 	}
 
@@ -67,7 +69,6 @@ export class Match {
 		p.runTarget = null;
 	}
 
-	// Lines both sides up in their own halves with the ball on the centre spot.
 	setKickoff(teamIndex) {
 		this.state = 'kickoff';
 		this.stateT = 0;
@@ -82,8 +83,8 @@ export class Match {
 			const shape = TACTICS[t.tactic].def;
 			for (const p of t.players) {
 				const own = t.index === teamIndex;
-				let fx = p.isGK ? 0.03 : Math.min(shape[p.role][0], own ? 0.44 : 0.4);
-				let fy = p.isGK ? 0.5 : shape[p.role][1];
+				const a = p.isGK ? [0.03, 0.5] : anchorOf(t, shape, p.role);
+				let fx = Math.min(a[0], own ? 0.44 : 0.4), fy = a[1];
 				if (own && p.line === 3) { fx = 0.49; fy = 0.5; }
 				if (own && p.line === 2) fx = 0.41;
 				p.x = toWorldX(t, fx); p.y = fy * W;
@@ -134,7 +135,6 @@ export class Match {
 		this.lastTeam = p.team;
 	}
 
-	// Shot at goal through (aimY, aimZ); exact skips error. Sweet-spot strikes fly 18% faster and curl in.
 	shoot(p, power, aimY, aimZ, exact = false, sweet = false) {
 		const team = this.teams[p.team];
 		const b = this.ball;
@@ -146,7 +146,6 @@ export class Match {
 		const t = (Math.hypot(dx, ty - p.y) / s) * (1 + Math.abs(dx) * 0.004);
 		let curl = clamp(((p.vx * (ty - p.y) - p.vy * dx) / (Math.hypot(dx, ty - p.y) || 1)) * -0.12, -2.2, 2.2);
 		if (sweet && Math.abs(dx) > Math.abs(ty - p.y)) {
-			// Bend toward the goal centre, starting the ball outside the target to compensate.
 			const inward = Math.sign(W / 2 - ty) || 1;
 			curl = inward * Math.sign(dx) * 1.8;
 			ty -= inward * 0.5 * s * 1.8 * PHYS.magnus * t * t;
@@ -158,7 +157,6 @@ export class Match {
 		this.releaseBall(p);
 		b.x = p.x + (dx / d) * 0.45; b.y = p.y + (dy / d) * 0.45; b.z = R;
 		b.kick(vx, vy, vz, curl);
-		// Power and sweet-spot strikes leave the dry-brush trail.
 		b.hot = sweet || power > 0.78;
 		p.kickT = 0.3;
 		p.face = Math.atan2(dy, dx);
@@ -175,7 +173,6 @@ export class Match {
 		this.emit('shot', { team: p.team, p, power, onTarget, sweet, x: p.x, y: p.y });
 	}
 
-	// Ground pass or lofted through ball to a pass option.
 	pass(p, option) {
 		const b = this.ball;
 		const dx = option.x - p.x, dy = option.y - p.y;
@@ -217,6 +214,13 @@ export class Match {
 		if (this.guide) { this.guide.t -= sdt; if (this.guide.t <= 0) this.guide = null; }
 		for (const t of this.teams) t.pressCall = Math.max(0, t.pressCall - sdt);
 
+		if (this.state === 'shootout') {
+			tickShootout(this, sdt, input);
+			this.movePlayers(sdt);
+			this.resolveBall(sdt);
+			for (const n of this.nets) n.step(sdt);
+			return;
+		}
 		this.handleInput(input, sdt);
 		this.tickState(sdt);
 		this.think(sdt);
@@ -226,7 +230,6 @@ export class Match {
 		for (const n of this.nets) n.step(sdt);
 	}
 
-	// Two pressers on the carrier at once: the broadcast calls a press trap (once per carrier).
 	watchTrap() {
 		const o = this.ball.owner;
 		if (!o || o.isGK || this.trapOn === o) return;
@@ -255,7 +258,9 @@ export class Match {
 					this.emit('whistle', { kind: 'half' });
 				} else if (this.clock >= MATCH.minutes * 60) {
 					this.clock = MATCH.minutes * 60;
-					this.finish();
+					// Knockout ties cannot end level: straight to penalties.
+					if (this.knockout && this.score[0] === this.score[1]) startShootout(this);
+					else this.finish();
 				}
 				break;
 			case 'goal':
@@ -269,17 +274,15 @@ export class Match {
 				}
 				break;
 			case 'restart':
-				this.tickRestart(dt);
+				tickRestart(this);
 				break;
 			default:
 				break;
 		}
-		// AIRO adapts its plan to the scoreline: press when behind, counter or sit deep when ahead.
 		const diff = this.score[1] - this.score[0], min = this.minute;
-		this.teams[1].tactic = diff < 0 && min > 40 ? 1 : diff > 0 && min > 70 ? 3 : diff > 0 && min > 30 ? 2 : 0;
+		this.teams[1].tactic = diff < 0 && min > 40 ? 1 : diff > 0 && min > 70 ? 3 : diff > 0 && min > 30 ? 2 : this.teams[1].base;
 	}
 
-	// Momentum decay, ON FIRE ignition and the start of Clutch Time.
 	tickFlow(dt) {
 		const lit = flowTick(this.flow, dt);
 		if (lit >= 0) this.emit('fire', { team: lit, x: this.ball.x, y: this.ball.y });
@@ -296,16 +299,21 @@ export class Match {
 		this.ball.owner && (this.ball.owner.hasBall = false);
 		this.ball.owner = null;
 		this.emit('whistle', { kind: 'full' });
-		const winner = this.score[0] === this.score[1] ? -1 : this.score[0] > this.score[1] ? 0 : 1;
+		const winner = this.winner();
 		this.crowd.celebrate = 9;
 		this.crowd.side = winner;
 		this.summary = this.buildSummary();
 		this.emit('fulltime', { summary: this.summary });
 	}
 
+	winner() {
+		const [a, b] = this.pens || this.score;
+		return a === b ? -1 : a > b ? 0 : 1;
+	}
+
 	buildSummary() {
 		const total = this.teamStats[0].possession + this.teamStats[1].possession || 1;
-		const winner = this.score[0] === this.score[1] ? -1 : this.score[0] > this.score[1] ? 0 : 1;
+		const winner = this.winner();
 		let mvp = null, best = -1;
 		for (const p of this.players) {
 			const s = p.stats;
@@ -320,53 +328,27 @@ export class Match {
 				...s,
 				possessionPct: Math.round((s.possession / total) * 100),
 				passPct: s.passes ? Math.round((s.passOk / s.passes) * 100) : 0,
+				chains: this.flow.c3[i],
 				team: this.teams[i].cfg,
 			})),
 			mvp,
+			pens: this.pens && this.pens.slice(),
 			goals: this.goalLog.slice(),
 		};
 		summary.grade = gradeMatch(summary, this.flow);
 		return summary;
 	}
 
-	tickRestart(dt) {
-		const r = this.restart;
-		const b = this.ball;
-		if (!r.placed && this.stateT > 0.6) {
-			r.placed = true;
-			b.reset(r.x, r.y);
-			b.live = true;
-			const tk = r.taker;
-			tk.x = r.x + (r.x < 1 ? -0.6 : r.x > L - 1 ? 0.6 : 0);
-			tk.y = r.y + (r.y < 1 ? -0.6 : r.y > W - 1 ? 0.6 : 0);
-			tk.vx = tk.vy = 0;
-			this.giveBall(tk, true);
-			if (tk.team === 0 && !tk.isGK) this.setControl(tk);
-			for (const p of this.players) {
-				if (p.team === tk.team) continue;
-				const d = Math.hypot(p.x - r.x, p.y - r.y);
-				if (d < 5) { p.x = r.x + ((p.x - r.x) / (d || 1)) * 5; p.y = clamp(r.y + ((p.y - r.y) / (d || 1)) * 5, 0.5, W - 0.5); }
-			}
-		}
-		if (!r.placed) return;
-		const tk = r.taker;
-		tk.vx = tk.vy = 0;
-		const humanTaker = tk.human;
-		const due = humanTaker ? this.stateT > 0.6 + MATCH.autoRestart : this.stateT > 0.6 + MATCH.restartDelay;
-		if (due && b.owner === tk) {
-			const opts = passOptions(this, tk);
-			const pick = opts.find((o) => !o.mate.isGK) || opts[0];
-			if (pick) this.pass(tk, pick);
-		}
-		if (b.owner !== tk) { this.state = 'play'; this.stateT = 0; this.restart = null; }
-	}
 
-	// Human side: tactics, double-press call, Perfect Charge shots, aimed passes, lunges.
 	handleInput(input, dt) {
 		const team = this.teams[0];
 		if (input.tactic !== null && input.tactic !== undefined && input.tactic !== team.tactic) {
 			team.tactic = input.tactic;
 			this.emit('tactic', { tactic: TACTICS[input.tactic] });
+		}
+		if (input.form !== null && input.form !== undefined) {
+			team.form = input.form < 0 ? (team.form + 1) % FORMS.length : input.form;
+			this.emit('form', { form: FORMS[team.form] });
 		}
 		if (input.press && (this.state === 'play' || this.state === 'restart')) {
 			team.pressCall = 4;
@@ -375,8 +357,16 @@ export class Match {
 		const c = this.control;
 		if (!c) return;
 		if (input.switch && !c.hasBall) this.switchToNearest(true);
-		if (this.state !== 'play' && this.state !== 'restart') { c.charge = 0; return; }
+		// Dead ball until the restart is placed: no shots or passes off a foul / out-of-play ball.
+		if ((this.state !== 'play' && this.state !== 'restart') || (this.restart && !this.restart.placed)) { c.charge = 0; return; }
 		const restartLocked = this.state === 'restart' && this.ball.owner === c;
+		const r = this.restart;
+		if (restartLocked && r.placed && r.kind === 'CORNER KICK') {
+			this.preview = null;
+			aimCorner(this, input.aim);
+			if (input.pass || input.through || input.shootReleased) deliver(this);
+			return;
+		}
 		const m = input.move;
 		const mag = Math.hypot(m.x, m.y);
 		c.sprint = input.sprint;
@@ -396,7 +386,6 @@ export class Match {
 					const t = (gx - c.x) / (aimDir.x || 1e-3);
 					aimY = t > 0 ? c.y + aimDir.y * t : W / 2;
 				} else {
-					// No vertical steer: go across the keeper, toward the side the keeper is not covering.
 					const k = this.teams[1].players[0];
 					aimY = m.y !== 0 ? W / 2 + Math.sign(m.y) * 2.3 : W / 2 + (k.y < W / 2 ? 1 : -1) * 2.1;
 				}
@@ -439,7 +428,6 @@ export class Match {
 		if (best) this.setControl(best);
 	}
 
-	// AI: team plans, keepers, the carrier's next action, auto-switching the human player.
 	think(dt) {
 		const live = this.state === 'play' || this.state === 'restart';
 		for (const t of this.teams) {
@@ -459,7 +447,6 @@ export class Match {
 			}
 			if (o.isGK) { o.target.x = o.x; o.target.y = o.y; }
 		}
-		// Loose ball or AIRO possession: hand control to the closest AKANE player.
 		if (live && this.control && !this.control.hasBall) {
 			const owner = this.ball.owner;
 			const bt = this.guide && this.guide.team === 0;
@@ -511,7 +498,6 @@ export class Match {
 			p.x = clamp(p.x + p.vx * dt, -1.2, L + 1.2);
 			p.y = clamp(p.y + p.vy * dt, -0.8, W + 0.8);
 			const sp = Math.hypot(p.vx, p.vy);
-			// Face the run direction, or turn toward the ball when standing.
 			const moving = sp > 0.35, b = this.ball;
 			if (moving || !p.isGK || !p.hasBall) {
 				let da = (moving ? Math.atan2(p.vy, p.vx) : Math.atan2(b.y - p.y, b.x - p.x)) - p.face;
@@ -526,7 +512,6 @@ export class Match {
 			else p.stamina += PLAYER.staminaRegen * dt * (sp < 2 ? 1.6 : 0.6);
 			p.stamina = clamp(p.stamina, 0, 1);
 		}
-		// Soft body separation.
 		const ps = this.players;
 		for (let i = 0; i < ps.length; i++) {
 			for (let j = i + 1; j < ps.length; j++) {
@@ -559,15 +544,15 @@ export class Match {
 		if (b.owner) {
 			this.dribble(dt);
 			if (this.state === 'play') this.tackles(dt);
-		} else if (b.live && (this.state === 'play' || this.state === 'restart')) {
+		} else if (b.live && (this.state === 'play' || this.state === 'restart' || this.state === 'shootout')) {
 			this.saves();
-			if (!b.owner) this.pickups();
+			if (!b.owner && this.state !== 'shootout') this.pickups();
 		}
 		if (b.owner) return;
 		const res = b.step(dt, this.nets, this.events);
 		if (!res || this.state !== 'play') return;
 		if (res.type === 'goal') this.onGoal(res.goal);
-		else this.onOut(res);
+		else ballOut(this, res);
 	}
 
 	dribble(dt) {
@@ -597,10 +582,12 @@ export class Match {
 		const pinch = opp.filter((d) => d.pressing && Math.hypot(d.x - o.x, d.y - o.y) < 2.4).length >= 2;
 		for (const d of close) {
 			let rate = 0.9 + (d.pressing ? 0.6 : 0) + (d.lungeT > 0 ? 4.5 : 0) + (pinch ? 1.8 : 0);
-			// AI carriers shield the ball for their first half-second on it.
 			rate *= staminaFactor(d) * (o.sprint ? 1.1 : 0.85) * (o.human ? 0.85 : o.holdT < 0.5 ? 0.55 : 0.9);
 			if (this.rng.next() < rate * dt) {
 				const ax = b.x - d.x, ay = b.y - d.y, ad = Math.hypot(ax, ay) || 1;
+				// Through the back of the carrier (or simply mistimed): the referee blows.
+				const back = (-ax * Math.cos(o.face) - ay * Math.sin(o.face)) / ad < -0.3;
+				if ((d.lungeT > 0 && back && this.rng.chance(0.6)) || this.rng.chance(d.lungeT > 0 ? 0.12 : 0.03)) return foul(this, d, o, d.lungeT > 0);
 				o.hasBall = false; o.kickLock = 0.6;
 				b.kick((ax / ad) * 2.5 + d.vx * 0.5, (ay / ad) * 2.5 + d.vy * 0.5, 0, 0);
 				b.lastTouch = d; d.slideT = 0.45;
@@ -619,13 +606,14 @@ export class Match {
 
 	saves() {
 		const b = this.ball;
+		const sh = this.state === 'shootout';
 		for (const t of this.teams) {
-			const k = t.players[0];
+			const k = t.players[0], dir = sh ? -1 : t.dir;
 			if (!k.isGK || k.kickLock > 0) continue;
-			const toward = -b.vx * t.dir;
+			const toward = -b.vx * dir;
 			const reach = keeperReach(k);
 			const d = Math.hypot(b.x - k.x, b.y - k.y);
-			const inBox = Math.abs(b.x - t.ownGoalX) < PITCH.boxD && Math.abs(b.y - W / 2) < PITCH.boxW / 2;
+			const inBox = Math.abs(b.x - (sh ? L : t.ownGoalX)) < PITCH.boxD && Math.abs(b.y - W / 2) < PITCH.boxW / 2;
 			if (!inBox || d > reach || b.z > (k.dive ? 2.2 : 2.6)) continue;
 			if (toward > 9 && k.dive && k.dive.beaten) continue;
 			if (toward > 9) {
@@ -642,7 +630,7 @@ export class Match {
 					this.emit('save', { team: k.team, k, caught: true, x: b.x, y: b.y });
 				} else {
 					const side = Math.sign(b.y - k.y) || 1;
-					b.kick(t.dir * (3 + this.rng.next() * 4), side * (4 + this.rng.next() * 5), 3 + this.rng.next() * 3, 0);
+					b.kick(dir * (3 + this.rng.next() * 4), side * (4 + this.rng.next() * 5), 3 + this.rng.next() * 3, 0);
 					b.lastTouch = k;
 					k.kickLock = 0.5;
 					this.lastTeam = k.team;
@@ -711,34 +699,4 @@ export class Match {
 		this.emit('goal', { ...entry, score: this.score.slice() });
 	}
 
-	onOut(res) {
-		const b = this.ball;
-		b.live = false;
-		const last = b.lastTouch ? b.lastTouch.team : this.lastTeam;
-		let type, team, x, y;
-		if (res.edge === 'far' || res.edge === 'near') {
-			type = 'KICK-IN'; team = 1 - last;
-			x = clamp(res.x, 1, L - 1); y = res.edge === 'far' ? 0.3 : W - 0.3;
-		} else {
-			const defending = res.edge === 'left' ? 0 : 1;
-			if (last === defending) {
-				type = 'CORNER'; team = 1 - defending;
-				x = res.edge === 'left' ? 0.4 : L - 0.4;
-				y = res.y < W / 2 ? 0.4 : W - 0.4;
-				this.teamStats[team].corners++;
-			} else {
-				type = 'GOAL KICK'; team = defending;
-				x = res.edge === 'left' ? 3.2 : L - 3.2; y = W / 2;
-			}
-		}
-		const pool = this.teams[team].players.filter((p) => (type === 'GOAL KICK' ? p.isGK : !p.isGK));
-		let taker = pool[0], td = 1e9;
-		for (const p of pool) {
-			const d = Math.hypot(p.x - x, p.y - y);
-			if (d < td) { td = d; taker = p; }
-		}
-		Object.assign(this, { restart: { type, team, x, y, taker, placed: false }, state: 'restart', stateT: 0, lastPass: null, guide: null });
-		this.flow.chain = [0, 0];
-		this.emit('out', { kind: type, team });
-	}
 }
