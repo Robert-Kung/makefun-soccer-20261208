@@ -42,5 +42,5 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(port, () => {
-  console.log(`Floodlight Pitch: Night Cup on http://localhost:${port}/`);
+  console.log(`THE RISO CUP on http://localhost:${port}/`);
 });

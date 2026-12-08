@@ -1,141 +1,142 @@
-// Layered 2.5D arcade footballers in five readable poses, plus stamina arcs, the Perfect
-// Charge ring, press pinch rings, lane cuts, pass corridors and name tags.
-import { PITCH, TEAMS, FLOW, FONT } from './config.js';
+// Risograph footballers: capsule limbs printed as flat colour (offset by the drum's
+// misregistration) under a true-register ink contour, 1.25x poster scale. Plus the flat
+// drum shadows, stamina arcs, Perfect Charge ring, press pinch circles, lane-cut crosses,
+// pass corridors, name tags and floating callouts.
+import { PITCH, TEAMS, FLOW, FONT, MONO, INK, PAPER, RED, INDIGO, YEL, MIS } from './config.js';
 import { project } from './camera.js';
 
 const TAU = Math.PI * 2;
-const SKIN = ['#8d5524', '#c68642', '#e0ac69', '#f1c27d', '#5a3825', '#ffdbac'];
-const HAIR = ['#1a1209', '#3b2412', '#0d0d0d', '#6b4423', '#c9a15b', '#24160c'];
-const OL = 'rgba(8,10,18,0.72)';
+const SKIN = ['#F2B999', '#C7845F', '#8A5638', '#E9A882'];
+// Full figure height in px per (px per metre).
+export const SIZE = 4.1;
+const surname = (p) => p.name.split(' ')[1].toUpperCase();
 const ell = (g, s, rx) => { g.beginPath(); g.ellipse(s.x, s.y, rx, rx * s.sq, 0, 0, TAU); };
 const arc = (g, s, rx, a0, a1) => { g.beginPath(); g.ellipse(s.x, s.y, rx, rx * s.sq, 0, a0, a1); g.stroke(); };
-const surname = (p) => p.name.split(' ')[1].toUpperCase();
-const seg = (g, pts, color, w) => { g.strokeStyle = color; g.lineWidth = w; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); };
-const lerp = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
-const dot = (g, x, y, r, color) => { g.fillStyle = color; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
-const text = (g, font) => { g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; };
+const tagged = []; // name tags placed this frame
 
-const tagged = []; // name tags drawn this frame
-
-// Soft contact shadows under every player.
-export function drawShadows(g, match) {
-	tagged.length = 0;
-	g.fillStyle = 'rgba(0,8,0,0.38)';
-	g.beginPath();
-	for (const p of match.players) {
-		const s = project(p.x + 0.25, p.y + 0.15, 0);
-		g.moveTo(s.x + s.k * 0.75, s.y);
-		g.ellipse(s.x, s.y, s.k * 0.75, s.k * 0.75 * s.sq * 0.6, 0, 0, TAU);
-	}
-	g.fill();
+// Paper label: ink border, hard offset shadow, monospace caps.
+export function label(g, str, x, y, color = INK, size = 13, bg = PAPER) {
+	g.font = `700 ${size}px ${MONO}`;
+	g.textAlign = 'center'; g.textBaseline = 'middle';
+	const w = g.measureText(str).width + size, h = size * 1.5, l = x - w / 2, t = y - h / 2;
+	g.fillStyle = INK; g.fillRect(l + 3, t + 3, w, h);
+	g.fillStyle = bg; g.fillRect(l, t, w, h);
+	g.strokeStyle = INK; g.lineWidth = 2; g.strokeRect(l, t, w, h);
+	g.fillStyle = color; g.fillText(str, x, y + 1);
 }
 
-// Under-feet layer: ON FIRE aura, stamina arc, controlled-player ring, Perfect Charge ring.
+// Flat dark-drum shadows skewed to the right of every player.
+export function drawShadows(g, match) {
+	tagged.length = 0;
+	g.save();
+	g.globalCompositeOperation = 'multiply';
+	g.fillStyle = 'rgba(15,95,82,0.6)';
+	for (const p of match.players) {
+		const s = project(p.x, p.y, 0), u = s.k * SIZE * (p.dive || p.slideT > 0 ? 0.6 : 1);
+		g.save();
+		g.translate(s.x, s.y);
+		g.transform(1, 0, -1.1, 0.28, 0, 0);
+		g.beginPath(); g.ellipse(0, -u * 0.45, u * 0.15, u * 0.47, 0, 0, TAU); g.fill();
+		g.restore();
+	}
+	g.restore();
+}
+
+// Under-feet layer: ON FIRE ring, controlled-player ring, stamina arc, Perfect Charge ring.
 export function drawRings(g, match, t) {
 	const [lo, hi] = FLOW.sweet, a0 = -Math.PI / 2;
 	for (const p of match.players) {
-		const s = project(p.x, p.y, 0), rx = s.k * 0.95;
-		g.save();
+		const s = project(p.x, p.y, 0), rx = s.k * 1.05;
 		if (p.fire) {
-			g.globalCompositeOperation = 'lighter';
-			const grd = g.createRadialGradient(s.x, s.y, 0, s.x, s.y, rx * 1.6);
-			grd.addColorStop(0, `rgba(255,170,60,${0.35 + 0.15 * Math.sin(t * 14 + p.num)})`);
-			grd.addColorStop(1, 'rgba(255,90,20,0)');
-			g.fillStyle = grd;
-			ell(g, s, rx * 1.6); g.fill();
-			g.globalCompositeOperation = 'source-over';
+			g.setLineDash([6, 5]); g.lineDashOffset = -t * 20;
+			g.strokeStyle = RED; g.lineWidth = 3; ell(g, s, rx * 1.55); g.stroke();
+			g.setLineDash([]);
 		}
 		if (p.human) {
-			g.shadowColor = '#FFD166'; g.shadowBlur = 12;
-			g.strokeStyle = `rgba(255,226,140,${0.75 + 0.25 * Math.sin(t * 6)})`; g.lineWidth = 2.6;
-			ell(g, s, rx * 1.25); g.stroke();
+			g.lineWidth = 6.5; g.strokeStyle = INK; ell(g, s, rx * 1.3); g.stroke();
+			g.lineWidth = 3.5; g.strokeStyle = YEL; ell(g, s, rx * 1.3); g.stroke();
 		}
-		g.restore();
 		const st = Math.max(0.02, p.stamina);
-		g.lineWidth = p.human ? 4.5 : 3.6;
-		g.strokeStyle = 'rgba(0,0,0,0.55)';
-		ell(g, s, rx); g.stroke();
-		g.strokeStyle = st > 0.6 ? '#46F28A' : st > 0.32 ? '#FFC94A' : '#FF4B4B';
+		g.lineWidth = 3; g.strokeStyle = 'rgba(20,24,31,0.4)'; ell(g, s, rx); g.stroke();
+		g.strokeStyle = st > 0.6 ? PAPER : st > 0.32 ? YEL : RED;
 		arc(g, s, rx, a0, a0 + TAU * st);
 		if (p.charge > 0) {
-			const R = rx * 1.75, c = p.charge, sweet = c >= lo && c <= hi;
-			g.lineWidth = 7;
-			g.strokeStyle = 'rgba(0,0,0,0.5)';
-			ell(g, s, R); g.stroke();
-			g.strokeStyle = 'rgba(255,214,90,0.55)';
-			arc(g, s, R, a0 + TAU * lo, a0 + TAU * hi);
-			g.save();
-			g.shadowColor = sweet ? '#FFE27A' : '#FF8A3D'; g.shadowBlur = sweet ? 22 : 10; g.lineWidth = 5;
-			g.strokeStyle = sweet ? '#FFE680' : c > hi ? '#FF4B4B' : '#FF8A3D';
-			arc(g, s, R, a0, a0 + TAU * c);
-			g.restore();
-			if (sweet) label(g, 'PERFECT', s.x, s.y + R * s.sq + 14, '#FFE680', 13);
+			const R = rx * 1.8, c = p.charge, sweet = c >= lo && c <= hi;
+			g.lineWidth = 8.5; g.strokeStyle = INK; ell(g, s, R); g.stroke();
+			g.lineWidth = 5; g.strokeStyle = PAPER; ell(g, s, R); g.stroke();
+			g.strokeStyle = YEL; arc(g, s, R, a0 + TAU * lo, a0 + TAU * hi);
+			g.lineWidth = 3.4; g.strokeStyle = sweet ? INK : RED; arc(g, s, R, a0, a0 + TAU * c);
+			if (sweet) label(g, 'PERFECT!', s.x, s.y + R * s.sq + 16, INK, 12, YEL);
 		}
 	}
 }
 
-function label(g, str, x, y, color, size = 14) {
-	text(g, `900 ${size}px ${FONT}`);
-	const w = g.measureText(str).width + size;
-	g.fillStyle = 'rgba(5,9,20,0.85)';
-	g.beginPath(); g.roundRect(x - w / 2, y - size * 0.75, w, size * 1.5, 4); g.fill();
-	g.fillStyle = color;
-	g.fillText(str, x, y + 1);
+function line(g, pts, color, width) {
+	g.strokeStyle = color; g.lineWidth = width;
+	g.beginPath();
+	pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+	g.stroke();
 }
 
 function dashed(g, a, b, color, width, lift = 0, t = 0) {
-	g.setLineDash([9, 7]);
-	g.lineDashOffset = -t * 30;
 	const pts = [];
 	for (let i = 0; i <= 20; i++) {
 		const f = i / 20, p = project(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, lift * 4 * f * (1 - f));
 		pts.push([p.x, p.y]);
 	}
-	seg(g, pts, color, width);
+	g.setLineDash([10, 7]); g.lineDashOffset = -t * 30;
+	line(g, pts, color, width);
 	g.setLineDash([]);
 }
 
 function arrow(g, a, b, color, size) {
-	const p = project(b.x, b.y, 0), q = project(a.x + (b.x - a.x) * 0.9, a.y + (b.y - a.y) * 0.9, 0);
-	const ang = Math.atan2(p.y - q.y, p.x - q.x);
+	const p = project(b.x, b.y, 0), q = project(a.x + (b.x - a.x) * 0.9, a.y + (b.y - a.y) * 0.9, 0), ang = Math.atan2(p.y - q.y, p.x - q.x);
 	g.fillStyle = color;
 	g.beginPath();
 	for (const d of [0, 2.5, -2.5]) g.lineTo(p.x + Math.cos(ang + d) * size, p.y + Math.sin(ang + d) * size);
 	g.fill();
 }
 
-// Glowing ground corridor for a pass (preview or in flight), with an arc for lofted balls.
-function corridor(g, a, b, rgb, lift, t) {
-	const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, nx = (-dy / d) * 0.8, ny = (dx / d) * 0.8;
-	const pa = project(a.x, a.y, 0), pb = project(b.x, b.y, 0);
-	const grd = g.createLinearGradient(pa.x, pa.y, pb.x, pb.y);
-	grd.addColorStop(0, `rgba(${rgb},0.05)`);
-	grd.addColorStop(1, `rgba(${rgb},0.38)`);
+// Pass corridor: a flat drum band, ink dashes (arched for lofted balls), arrowhead, landing ring.
+function corridor(g, a, b, col, lift, t) {
+	const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, nx = (-dy / d) * 0.6, ny = (dx / d) * 0.6;
 	g.save();
-	g.globalCompositeOperation = 'lighter';
-	g.fillStyle = grd;
+	g.translate(MIS.x, MIS.y);
+	g.globalCompositeOperation = 'multiply';
+	g.globalAlpha = 0.6;
+	g.fillStyle = col;
 	g.beginPath();
-	for (const [x, y] of [[a.x + nx * 0.4, a.y + ny * 0.4], [b.x + nx, b.y + ny], [b.x - nx, b.y - ny], [a.x - nx * 0.4, a.y - ny * 0.4]]) { const p = project(x, y, 0); g.lineTo(p.x, p.y); }
+	for (const [x, y] of [[a.x + nx * 0.3, a.y + ny * 0.3], [b.x + nx, b.y + ny], [b.x - nx, b.y - ny], [a.x - nx * 0.3, a.y - ny * 0.3]]) { const p = project(x, y, 0); g.lineTo(p.x, p.y); }
 	g.fill();
 	g.restore();
-	dashed(g, a, b, `rgba(${rgb},0.95)`, 3, lift, t);
-	arrow(g, a, b, `rgb(${rgb})`, 11);
-	g.strokeStyle = `rgb(${rgb})`;
-	g.lineWidth = 2.5;
-	ell(g, pb, pb.k * (0.85 + 0.15 * Math.sin(t * 10))); g.stroke();
+	dashed(g, a, b, INK, 2.6, lift, t);
+	arrow(g, a, b, INK, 11);
+	const pb = project(b.x, b.y, 0);
+	g.lineWidth = 2.5; g.strokeStyle = INK;
+	ell(g, pb, pb.k * (0.85 + 0.12 * Math.sin(t * 10))); g.stroke();
 }
 
-// Runs, lane cuts, pressing pinch and pass corridors.
+// Ink cross with a red drum underneath: a cut passing lane.
+function cross(g, c, r) {
+	g.lineCap = 'square';
+	for (const [col, w, o] of [[RED, 7, MIS.x], [INK, 3.4, 0]]) {
+		line(g, [[c.x - r + o, c.y - r + o], [c.x + r + o, c.y + r + o]], col, w);
+		line(g, [[c.x + r + o, c.y - r + o], [c.x - r + o, c.y + r + o]], col, w);
+	}
+	g.lineCap = 'round';
+}
+
+// Runs, lane cuts, the pressing pinch and pass corridors.
 export function drawTactics(g, match, t) {
+	g.lineCap = 'round';
 	for (const p of match.players) {
 		if (p.cut) {
-			const { from, to, x, y } = p.cut, c = project(x, y, 0), r = 7;
-			dashed(g, from, to, 'rgba(255,96,70,0.75)', 2.4, 0, t);
-			seg(g, [[c.x - r, c.y - r], [c.x + r, c.y + r]], '#FF5A46', 3.5);
-			seg(g, [[c.x + r, c.y - r], [c.x - r, c.y + r]], '#FF5A46', 3.5);
+			const { from, to, x, y } = p.cut;
+			dashed(g, from, to, 'rgba(230,57,40,0.9)', 2.4, 0, t);
+			cross(g, project(x, y, 0), 9);
 		}
 		if (!p.runTarget || p.hasBall || Math.hypot(p.runTarget.x - p.x, p.runTarget.y - p.y) < 2.5) continue;
-		const col = p.team === 0 ? 'rgba(255,209,102,0.9)' : 'rgba(127,232,255,0.9)';
+		const col = p.team === 0 ? RED : INDIGO;
 		dashed(g, p, p.runTarget, col, 2.6, 0, t);
 		arrow(g, p, p.runTarget, col, 10);
 	}
@@ -143,214 +144,169 @@ export function drawTactics(g, match, t) {
 	const pressers = victim ? match.teams[1 - victim.team].players.filter((p) => p.pressing && Math.hypot(p.x - victim.x, p.y - victim.y) < 9) : [];
 	if (pressers.length) {
 		const pinch = pressers.length > 1, s = project(victim.x, victim.y, 0);
-		const col = pinch ? '#FF4B3A' : TEAMS[pressers[0].team].primary;
-		g.save();
 		if (pinch) {
-			g.globalCompositeOperation = 'lighter';
-			g.fillStyle = 'rgba(255,60,40,0.16)';
+			g.save();
+			g.globalCompositeOperation = 'multiply';
+			g.fillStyle = 'rgba(230,57,40,0.24)';
 			g.beginPath(); g.moveTo(s.x, s.y);
 			for (const p of pressers) { const q = project(p.x, p.y, 0); g.lineTo(q.x, q.y); }
 			g.fill();
-			g.globalCompositeOperation = 'source-over';
+			g.restore();
 		}
-		g.shadowColor = g.strokeStyle = col;
-		g.shadowBlur = 14;
-		g.lineWidth = pinch ? 4 : 2.6;
-		g.setLineDash([12, 6]);
-		g.lineDashOffset = t * 24;
-		for (const r of pinch ? [1.5, 2.15] : [1.7]) { ell(g, s, r * s.k); g.stroke(); }
-		g.setLineDash([]);
 		for (const p of pressers) {
 			const q = project(p.x, p.y, 0);
-			seg(g, [[q.x, q.y], [s.x, s.y]], col, pinch ? 3.5 : 2);
-			arrow(g, p, { x: p.x + (victim.x - p.x) * 0.72, y: p.y + (victim.y - p.y) * 0.72 }, col, 9);
+			line(g, [[q.x, q.y], [s.x, s.y]], INK, pinch ? 3 : 2);
+			arrow(g, p, { x: p.x + (victim.x - p.x) * 0.72, y: p.y + (victim.y - p.y) * 0.72 }, RED, 9);
 		}
-		g.restore();
-		if (pinch) label(g, 'DOUBLE PRESS', s.x, s.y + s.k * 2.15 * s.sq + 16, '#FF8A70', 15);
+		for (const r of pinch ? [1.55, 2.2] : [1.7]) {
+			g.lineWidth = pinch ? 6 : 4; g.strokeStyle = RED;
+			g.beginPath(); g.ellipse(s.x + MIS.x, s.y + MIS.y, r * s.k, r * s.k * s.sq, 0, 0, TAU); g.stroke();
+			g.lineWidth = 2.2; g.strokeStyle = INK; ell(g, s, r * s.k); g.stroke();
+		}
+		if (pinch) label(g, 'DOUBLE PRESS', s.x, s.y + s.k * 2.2 * s.sq + 18, PAPER, 13, RED);
 	}
 	const pv = match.preview, gd = match.guide;
-	if (pv && match.control && match.control.hasBall) corridor(g, match.control, pv, pv.through ? '124,255,178' : '255,209,102', 0, t);
-	if (gd) corridor(g, gd.from, gd.to, gd.team === 0 ? '255,209,102' : '127,232,255', gd.lofted ? 3 : 0, t);
+	if (pv && match.control && match.control.hasBall) corridor(g, match.control, pv, pv.through ? RED : YEL, 0, t);
+	if (gd) corridor(g, gd.from, gd.to, gd.team === 0 ? YEL : INDIGO, gd.lofted ? 3 : 0, t);
 }
 
-// One 2.5D footballer, origin at the feet, u = full height in px. Painter's order:
-// legs, shorts, far arm, torso + kit + number, near arm, head, hair, face, floodlight glint.
+// Leg / arm angles (0 = hanging straight down, + = swung toward the facing side).
+function limbs(pose, ph, a) {
+	if (pose === 'kick') return { lt: -0.4, lk: 0.3, rt: 1.5, rk: 0.1, la: -1.4, ra: 1.1 };
+	if (pose === 'dive') return { lt: 0.25, lk: 0.6, rt: -0.3, rk: 0.4, la: 3, ra: 2.7 };
+	if (pose === 'slide') return { lt: 1.3, lk: 0.1, rt: 0.7, rk: 1.2, la: -0.7, ra: 1.7 };
+	const s = Math.sin(ph), c = Math.cos(ph);
+	if (pose === 'cheer') return { lt: s * 0.3, rt: -s * 0.3, lk: 0.3, rk: 0.3, la: 2.7 + s * 0.15, ra: 2.9 - s * 0.15 };
+	return { lt: s * a, rt: -s * a, lk: Math.max(0, -c) * 1.4 * a + 0.15, rk: Math.max(0, c) * 1.4 * a + 0.15, la: -s * a * 1.2 + 0.25, ra: s * a * 1.2 - 0.25 };
+}
+
+// Adds a capsule (two semicircles joined by straight sides) to the current path.
+function cap(g, x1, y1, x2, y2, r) {
+	const a = Math.atan2(y2 - y1, x2 - x1), h = Math.PI / 2;
+	g.moveTo(x1 + Math.cos(a + h) * r, y1 + Math.sin(a + h) * r);
+	g.arc(x1, y1, r, a + h, a + h * 3);
+	g.arc(x2, y2, r, a - h, a + h);
+	g.closePath();
+}
+
+// One figure, origin at the feet. Each part: colour drum (offset) then the ink contour.
 export function drawPlayer(g, p, match, t) {
-	const team = TEAMS[p.team], s = project(p.x, p.y, 0), u = s.k * 3.3, gk = p.isGK;
-	const shirt = gk ? team.keeper : team.primary, trim = gk ? team.keeperTrim : team.secondary;
-	const skin = SKIN[(p.num * 3 + p.team) % 6], hair = HAIR[(p.num + p.team * 2) % 6];
-	const sp = Math.hypot(p.vx, p.vy), dir = Math.cos(p.face) >= 0 ? 1 : -1, back = Math.sin(p.face) < -0.35;
-	const swing = Math.sin(p.anim * 2.3) * Math.min(1, sp / 3);
-	const celebrate = p.celebrate > 0 || (match.state === 'fulltime' && match.summary && match.summary.winner === p.team);
-	const kick = p.kickT > 0 ? Math.min(1, p.kickT / 0.2) : 0;
+	const team = TEAMS[p.team], s = project(p.x, p.y, 0), u = s.k * SIZE, U = u / 7.4, gk = p.isGK;
+	const shirt = gk ? team.keeper : team.primary, skin = SKIN[(p.num * 3 + p.team) % 4];
+	const sp = Math.hypot(p.vx, p.vy), dir = Math.cos(p.face) >= 0 ? 1 : -1;
+	const cheer = p.celebrate > 0 || (match.state === 'fulltime' && match.summary && match.summary.winner === p.team);
 	const slide = !gk && (p.slideT > 0 || (p.lungeT > 0 && !p.hasBall));
-	const lw = Math.max(1.2, u * 0.02);
+	const pose = p.dive ? 'dive' : slide ? 'slide' : p.kickT > 0 ? 'kick' : cheer ? 'cheer' : 'run';
+	const Lb = limbs(pose, p.anim * 2.3 + (cheer ? t * 9 : 0), Math.min(1, sp / 6) * 0.85);
+	const mx = MIS.x * 0.8 * dir, my = MIS.y * 0.8;
+	const hipY = -U * 3.6, shY = -U * 5.9, headY = -U * 6.85;
+	const part = (build, col) => {
+		g.save(); g.translate(mx, my); g.beginPath(); build(); g.fillStyle = col; g.fill(); g.restore();
+		g.beginPath(); build(); g.stroke();
+	};
 	g.save();
 	g.translate(s.x, s.y);
 	if (p.dive) {
 		const a = Math.min(1, p.dive.t / 0.2);
-		g.translate(0, -u * 0.22 * a);
-		g.rotate((p.x > PITCH.L / 2 ? -1 : 1) * 1.2 * a);
+		g.translate(0, -U * 1.6 * a);
+		g.rotate((p.x > PITCH.L / 2 ? -1 : 1) * 1.25 * a);
 	} else if (slide) {
-		g.translate(0, -u * 0.04);
-		g.rotate(-dir * 0.85);
-	} else if (celebrate) g.translate(0, -Math.abs(Math.sin(t * 9 + p.num)) * u * 0.08);
-	else g.rotate(dir * (kick ? -0.12 : Math.min(1, sp / 7) * (sp > 7 ? 0.3 : 0.15)));
-	g.lineCap = g.lineJoin = 'round';
+		g.translate(-dir * U * 1.2, -U * 0.2);
+		g.rotate(-dir * 1.25);
+	} else if (cheer) g.translate(0, -Math.abs(Math.sin(t * 9 + p.num)) * U * 0.7);
+	else g.rotate(dir * Math.min(1, sp / 7) * 0.12);
+	g.scale(dir, 1);
+	// Fine 1.4px ink contour so the kit colour, not the outline, carries the figure at thumbnail size.
+	const lw = Math.max(1.1, U * 0.16);
+	g.strokeStyle = INK; g.lineWidth = lw; g.lineJoin = g.lineCap = 'round';
 
-	// Legs: thigh and shin with a bent knee, contrast socks with a hooped band, boots.
-	const lw2 = u * 0.085;
-	for (const side of [-dir, dir]) {
-		const lead = side === dir, dk = lead ? 0 : -0.22, h = [side * u * 0.075, -u * 0.32];
-		let f = [side * u * 0.06 + swing * side * dir * u * 0.2, -Math.max(0, swing * side) * u * 0.08], k = null;
-		if (kick && lead) { f = [dir * u * 0.36, -u * 0.26 * kick]; k = [dir * u * 0.2, -u * 0.27]; }
-		else if (slide) { f = lead ? [dir * u * 0.42, -u * 0.05] : [-dir * u * 0.12, 0]; k = [dir * u * (lead ? 0.22 : 0.04), -u * 0.16]; }
-		k = k || [(h[0] + f[0]) / 2 + dir * u * 0.035, (h[1] + f[1]) / 2];
-		const sk = lerp(k, f, 0.28), toe = [f[0] + dir * u * 0.075, f[1]];
-		seg(g, [h, k, f], OL, lw2 * 1.4);
-		seg(g, [f, toe], OL, lw2 * 1.3);
-		seg(g, [h, k, f], shade(skin, dk), lw2);
-		seg(g, [sk, f], shade(gk ? shirt : team.socks, dk), lw2 * 1.04);
-		seg(g, [sk, lerp(sk, f, 0.25)], gk ? trim : team.primary, lw2 * 1.06);
-		seg(g, [f, toe], shade(team.boots, dk), lw2 * 0.95);
-	}
-
-	// Shorts with a side stripe.
-	g.fillStyle = gk ? '#14161c' : team.shorts;
-	g.beginPath();
-	for (const [x, y] of [[-0.17, -0.41], [0.17, -0.41], [0.195, -0.27], [0.03, -0.27], [0, -0.31], [-0.03, -0.27], [-0.195, -0.27]]) g.lineTo(x * u, y * u);
-	g.closePath(); g.fill();
-	g.strokeStyle = OL; g.lineWidth = lw; g.stroke();
-	for (const x of [-1, 1]) seg(g, [[x * u * 0.175, -u * 0.39], [x * u * 0.19, -u * 0.29]], trim, u * 0.022);
-
-	// Arms: pumping, spread for a strike, raised to celebrate, stretched on a dive.
-	const arm = (side) => {
-		const S = [side * u * 0.2, -u * 0.61], wa = u * 0.07;
-		let H = [side * u * 0.24 - swing * side * dir * u * 0.16, -u * 0.4], E = null;
-		if (celebrate) { H = [side * u * 0.3, -u * 1.06]; E = [side * u * 0.3, -u * 0.84]; }
-		else if (p.dive) { H = [side * u * 0.07, -u * 1.22]; E = [side * u * 0.14, -u * 0.92]; }
-		else if (kick || slide) { H = [side * u * 0.42, -u * 0.6]; E = [side * u * 0.3, -u * 0.66]; }
-		E = E || [(S[0] + H[0]) / 2 + side * u * 0.05, (S[1] + H[1]) / 2 + u * 0.02];
-		seg(g, [S, E, H], OL, wa * 1.45);
-		seg(g, [E, H], gk ? shirt : skin, wa);
-		seg(g, [S, E], shirt, wa * 1.2);
-		if (!gk && p.num % 3 === 0) seg(g, [lerp(E, H, 0.62), lerp(E, H, 0.8)], trim, wa * 1.15);
-		if (gk) { dot(g, H[0], H[1], wa * 1.1, OL); dot(g, H[0], H[1], wa * 0.95, '#F6F8FC'); seg(g, [lerp(E, H, 0.7), lerp(E, H, 0.8)], trim, wa * 1.2); }
-		else dot(g, H[0], H[1], wa * 0.62, skin);
+	const leg = (ang, knee) => {
+		const kx = Math.sin(ang) * U * 1.85, ky = hipY + Math.cos(ang) * U * 1.85;
+		const fx = kx + Math.sin(ang - knee) * U * 1.85, fy = ky + Math.cos(ang - knee) * U * 1.85;
+		part(() => cap(g, 0, hipY, kx, ky, U * 0.53), skin);
+		part(() => cap(g, kx, ky, fx, fy, U * 0.45), gk ? team.keeper : team.socks);
+		part(() => cap(g, fx - U * 0.12, fy, fx + U * 0.6, fy + U * 0.04, U * 0.37), INK);
 	};
-	arm(-dir);
-
-	// Torso: broad trapezoid, kit pattern, floodlit shading, collar and number.
-	const tw = u * 0.235, ww = u * 0.17, y0 = -u * 0.67, y1 = -u * 0.37, r = u * 0.07;
-	const body = new Path2D();
-	body.moveTo(-ww, y1); body.lineTo(-tw, y0 + r); body.quadraticCurveTo(-tw, y0, -tw + r, y0);
-	body.lineTo(tw - r, y0); body.quadraticCurveTo(tw, y0, tw, y0 + r); body.lineTo(ww, y1);
-	body.closePath();
-	g.fillStyle = shirt; g.fill(body);
+	const arm = (ang) => {
+		const sy = shY + U * 0.3, ex = Math.sin(ang) * U * 1.2, ey = sy + Math.cos(ang) * U * 1.35;
+		const hx = ex + Math.sin(ang - 0.9) * U * 1.25, hy = ey + Math.cos(ang - 0.9) * U * 1.25;
+		part(() => cap(g, 0, sy, ex, ey, U * 0.42), shirt);
+		part(() => cap(g, ex, ey, hx, hy, U * 0.34), skin);
+		if (gk) part(() => g.arc(hx, hy, U * 0.42, 0, TAU), '#FFFFFF');
+	};
+	leg(Lb.rt, Lb.rk);
+	arm(Lb.ra);
+	part(() => { g.moveTo(-U * 1.13, hipY - U * 0.5); g.lineTo(U * 1.13, hipY - U * 0.5); g.lineTo(U * 1.25, hipY + U * 0.8); g.lineTo(-U * 1.25, hipY + U * 0.8); g.closePath(); }, gk ? team.keeperShorts : team.shorts);
+	// Torso with the kit pattern printed inside it: AKANE white pinstripes, AIRO cobalt hoops.
+	const torso = () => { g.moveTo(-U * 1.31, shY); g.quadraticCurveTo(0, shY - U * 0.45, U * 1.31, shY); g.lineTo(U * 1.08, hipY - U * 0.3); g.lineTo(-U * 1.08, hipY - U * 0.3); g.closePath(); };
 	g.save();
-	g.clip(body);
-	g.fillStyle = trim;
-	if (gk) seg(g, [[-tw, y0 + u * 0.08], [0, y0 + u * 0.17], [tw, y0 + u * 0.08]], trim, u * 0.06);
-	else if (p.team === 0) for (let i = -2; i <= 2; i++) g.fillRect(i * u * 0.095 - u * 0.018, y0, u * 0.036, y1 - y0);
-	else {
-		g.beginPath(); g.moveTo(-tw, y0 + u * 0.02); g.lineTo(-tw + u * 0.13, y0); g.lineTo(tw, y1 - u * 0.1); g.lineTo(tw, y1 + u * 0.02); g.closePath();
-		g.fill(); g.strokeStyle = 'rgba(232,247,255,0.75)'; g.lineWidth = u * 0.014; g.stroke();
-	}
-	const lit = g.createLinearGradient(-tw, y0, tw, y1);
-	lit.addColorStop(0, 'rgba(255,255,255,0.32)');
-	lit.addColorStop(0.45, 'rgba(255,255,255,0)');
-	lit.addColorStop(1, 'rgba(0,0,0,0.45)');
-	g.fillStyle = lit;
-	g.fillRect(-tw, y0, tw * 2, y1 - y0);
+	g.translate(mx, my);
+	g.beginPath(); torso();
+	g.fillStyle = shirt; g.fill();
+	g.clip();
+	g.fillStyle = gk ? INK : team.secondary;
+	if (gk) g.fillRect(-U * 1.5, shY + U * 0.35, U * 3, U * 0.3);
+	else if (p.team === 0) for (let i = -2; i <= 2; i++) g.fillRect(i * U * 0.6 - U * 0.12, shY - U, U * 0.24, U * 3);
+	else for (let j = 0; j < 2; j++) g.fillRect(-U * 1.5, shY + U * 0.45 + j * U * 0.8, U * 3, U * 0.24);
 	g.restore();
-	g.strokeStyle = OL; g.lineWidth = lw; g.stroke(body);
-	seg(g, back ? [[-u * 0.06, y0], [u * 0.06, y0]] : [[-u * 0.06, y0], [0, y0 + u * 0.06], [u * 0.06, y0]], trim, u * 0.024);
-	const num = String(p.num), nx = back ? 0 : dir * u * 0.08, ny = back ? -u * 0.51 : -u * 0.56;
-	text(g, `900 ${Math.round(u * (back ? 0.21 : 0.115))}px ${FONT}`);
-	g.lineWidth = Math.max(2, u * 0.03);
-	g.strokeStyle = p.team === 0 ? 'rgba(60,8,0,0.9)' : 'rgba(0,20,40,0.9)';
-	g.strokeText(num, nx, ny);
-	g.fillStyle = '#fff';
-	g.fillText(num, nx, ny);
-	arm(dir);
-
-	// Head: neck, shaded skull, ear, one of seven original hair styles, face, glint.
-	const hx = dir * u * 0.015, hy = -u * 0.83, rx = u * 0.145, ry = u * 0.158, style = (p.idx * 5 + p.team * 2) % 7;
-	const cap = (x, y, ex, ey, a0 = Math.PI, a1 = TAU) => { g.beginPath(); g.ellipse(x, y, ex, ey, 0, a0, a1); g.fill(); };
-	g.fillStyle = shade(skin, -0.25);
-	g.fillRect(-u * 0.04, -u * 0.73, u * 0.08, u * 0.08);
-	g.fillStyle = hair;
-	if (style === 6) { g.beginPath(); g.roundRect(hx - dir * rx * 0.85 - rx * 0.6, hy - ry * 0.3, rx * 1.2, ry * 1.25, rx * 0.4); g.fill(); }
-	const sk = g.createRadialGradient(hx - rx * 0.35, hy - ry * 0.45, rx * 0.1, hx, hy, ry * 1.1);
-	sk.addColorStop(0, shade(skin, 0.28));
-	sk.addColorStop(1, shade(skin, -0.22));
-	g.fillStyle = sk;
-	cap(hx, hy, rx, ry, 0);
-	g.strokeStyle = OL; g.lineWidth = lw; g.stroke();
-	g.fillStyle = hair;
-	if (back) cap(hx, hy - ry * 0.05, rx * 1.02, ry * 0.98, 0);
-	if (style === 5) {
-		g.globalAlpha = 0.45; cap(hx, hy - ry * 0.2, rx, ry * 0.8); g.globalAlpha = 1;
-		g.beginPath();
-		for (let i = 0; i < 4; i++) { const x = hx + (i - 1.5) * rx * 0.34 - dir * rx * 0.1; g.moveTo(x - rx * 0.16, hy - ry * 0.8); g.lineTo(x - dir * rx * 0.1, hy - ry * (1.38 - Math.abs(i - 1.5) * 0.12)); g.lineTo(x + rx * 0.16, hy - ry * 0.8); }
-		g.fill();
-	} else {
-		cap(hx, hy - ry * 0.14, rx * 1.05, ry * 0.94);
-		if (!back) cap(hx - dir * rx * 0.48, hy - ry * 0.1, rx * 0.6, ry * 0.72, 0);
-		if (style === 1) for (let a = -2.7; a < -0.3; a += 0.55) dot(g, hx + Math.cos(a) * rx * 0.86, hy + Math.sin(a) * ry * 0.86, rx * 0.36, hair);
-		if (style === 3 && !back) { g.beginPath(); g.moveTo(hx - dir * rx * 0.6, hy - ry * 0.92); g.quadraticCurveTo(hx + dir * rx * 1.35, hy - ry * 1.12, hx + dir * rx * 0.98, hy - ry * 0.22); g.lineTo(hx + dir * rx * 0.1, hy - ry * 0.55); g.fill(); }
-		if (style === 4) dot(g, hx - dir * rx * 0.55, hy - ry * 0.98, rx * 0.34, hair);
-		if (style === 2) {
-			g.strokeStyle = p.team ? '#E8F7FF' : '#FFD166'; g.lineWidth = u * 0.034;
-			g.beginPath(); g.moveTo(hx - rx * 1.02, hy - ry * 0.36); g.quadraticCurveTo(hx, hy - ry * 0.18, hx + rx * 1.02, hy - ry * 0.36); g.stroke();
-		}
-	}
-	if (!back) {
-		dot(g, hx - dir * rx * 0.15, hy + ry * 0.1, u * 0.035, shade(skin, -0.12));
-		dot(g, hx + dir * rx * 0.45, hy, Math.max(1.1, u * 0.018), '#10131c');
-		seg(g, [[hx + dir * rx * 0.24, hy - ry * 0.28], [hx + dir * rx * 0.64, hy - ry * 0.22]], hair, Math.max(1, u * 0.015));
-		if (celebrate) dot(g, hx + dir * rx * 0.5, hy + ry * 0.45, u * 0.026, '#3a0d0d');
-	}
-	g.fillStyle = 'rgba(255,255,255,0.42)';
-	g.beginPath(); g.ellipse(hx - rx * 0.25, hy - ry * 0.72, rx * 0.34, ry * 0.13, -0.2, 0, TAU); g.fill();
+	g.beginPath(); torso(); g.stroke();
+	g.save();
+	g.scale(dir, 1);
+	g.font = `${Math.round(Math.max(8, U * 1.5))}px ${FONT}`;
+	g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+	g.lineWidth = Math.max(1, U * 0.16);
+	g.strokeText(String(p.num), 0, -U * 4.2);
+	g.fillStyle = gk ? PAPER : team.num;
+	g.fillText(String(p.num), 0, -U * 4.2);
+	g.restore();
+	g.lineWidth = lw;
+	leg(Lb.lt, Lb.lk);
+	arm(Lb.la);
+	part(() => g.arc(U * 0.1, headY, U * 0.66, 0, TAU), skin);
+	const style = (p.idx + p.team * 2) % 3;
+	part(() => {
+		g.arc(0, headY - U * 0.14, U * 0.68, Math.PI * 1.02, Math.PI * 2.02); g.closePath();
+		if (style === 1) { g.moveTo(-U * 0.2, headY - U * 0.7); g.lineTo(U * 0.15, headY - U * 1.25); g.lineTo(U * 0.45, headY - U * 0.62); }
+		if (style === 2) { g.moveTo(-U * 0.3, headY - U * 0.5); g.arc(-U * 0.6, headY - U * 0.5, U * 0.3, 0, TAU); }
+	}, INK);
+	g.fillStyle = INK;
+	g.beginPath(); g.arc(U * 0.48, headY + U * 0.02, Math.max(0.8, U * 0.1), 0, TAU); g.fill();
 	g.restore();
 
 	if (p.human || p.hasBall) {
-		const top = s.y - u * 1.02 - 6, b = Math.sin(t * 6) * 2, chain = match.flow.chain[p.team];
+		const top = s.y - u * 1.04 - 6, b = Math.sin(t * 6) * 2, chain = match.flow.chain[p.team];
 		if (p.human) {
-			g.fillStyle = '#FFD166';
-			g.beginPath(); g.moveTo(s.x - 8, top - 11 + b); g.lineTo(s.x + 8, top - 11 + b); g.lineTo(s.x, top - 1 + b); g.fill();
+			g.fillStyle = YEL; g.strokeStyle = INK; g.lineWidth = 2;
+			g.beginPath(); g.moveTo(s.x - 8, top - 12 + b); g.lineTo(s.x + 8, top - 12 + b); g.lineTo(s.x, top - 1 + b); g.closePath(); g.fill(); g.stroke();
 		}
-		// Overlapping tags step up a row.
-		let ly = top - (p.human ? 24 : 12);
-		for (const q of tagged) if (Math.abs(q.x - s.x) < 90 && Math.abs(q.y - ly) < 24) ly = q.y - 24;
-		tagged.push({ x: s.x, y: ly });
-		label(g, `${p.num} ${surname(p)}${p.hasBall && chain >= 2 ? `  ·  CHAIN ×${chain}` : ''}`, s.x, ly, p.hasBall && chain >= FLOW.chain ? '#FFE27A' : '#fff', 13);
+		// Overlapping tags (width-aware) step up a full row with clear air between them.
+		const text = `${p.num} ${surname(p)}${p.hasBall && chain >= 2 ? ` ·CHAIN×${chain}` : ''}`;
+		g.font = `700 12px ${MONO}`;
+		const w = g.measureText(text).width + 12;
+		let ly = top - (p.human ? 26 : 12);
+		for (let k = 0; k < 3; k++) for (const q of tagged) if (Math.abs(q.x - s.x) < (q.w + w) / 2 + 14 && Math.abs(q.y - ly) < 34) ly = q.y - 36;
+		tagged.push({ x: s.x, y: ly, w });
+		label(g, text, s.x, ly, INK, 12, p.hasBall && chain >= FLOW.chain ? YEL : PAPER);
 	}
 }
 
-function shade(hex, amt) {
-	const n = parseInt(hex.slice(1), 16), f = (c) => Math.round(c + amt * (amt > 0 ? 255 - c : c));
-	return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
-}
-
-// Floating callouts ("3-PASS CHAIN", "PRESS WIN") that rise off the pitch and fade.
+// Floating callouts ("3-PASS CHAIN", "PRESS WIN"): yellow drum fill under an ink outline.
 export function drawTags(g, tags, dt) {
 	for (let i = tags.length - 1; i >= 0; i--) {
 		const tg = tags[i];
 		if ((tg.age += dt) > tg.life) { tags.splice(i, 1); continue; }
-		const p = project(tg.x, tg.y, 4.2 + tg.age * 0.5), pop = 0.6 + 0.4 * Math.min(1, tg.age / 0.18);
+		const p = project(tg.x, tg.y, 4.6 + tg.age * 0.5), pop = 0.6 + 0.4 * Math.min(1, tg.age / 0.18);
 		g.save();
 		g.globalAlpha = Math.min(1, (tg.life - tg.age) / 0.5);
 		g.translate(p.x, p.y);
+		g.rotate(-0.07);
 		g.scale(pop, pop);
-		text(g, `italic 900 ${tg.size}px ${FONT}`);
-		g.lineWidth = 5;
-		g.strokeStyle = 'rgba(20,8,0,0.9)';
-		g.strokeText(tg.text, 0, 0);
-		g.shadowColor = g.fillStyle = tg.color;
-		g.shadowBlur = 16;
-		g.fillText(tg.text, 0, 0);
+		g.font = `italic ${tg.size}px ${FONT}`;
+		g.textAlign = 'center'; g.textBaseline = 'middle';
+		g.lineJoin = 'round';
+		g.fillStyle = PAPER; g.fillText(tg.text, 0, 0);
+		g.fillStyle = tg.color; g.fillText(tg.text, MIS.x, MIS.y);
+		g.strokeStyle = INK; g.lineWidth = 2.4; g.strokeText(tg.text, 0, 0);
 		g.restore();
 	}
 }

@@ -52,7 +52,7 @@ export function flowTick(f, dt) {
 	return lit;
 }
 
-// Post-match grade for SOLARIS (the human side) plus the three strongest medals.
+// Post-match grade for AKANE (the human side) plus the three strongest medals.
 export function gradeMatch(s, f) {
 	const me = s.teams[0], mine = s.goals.filter((g) => g.team === 0);
 	const diff = s.score[0] - s.score[1];
@@ -71,8 +71,8 @@ export function gradeMatch(s, f) {
 	if (save) { pts += 6; medals.push([8, `CLUTCH ${save.minute}' SAVE`, save.name]); }
 	if (f.pressRec[0] >= 2) medals.push([7 + f.pressRec[0] / 10, `PRESS WINS ×${f.pressRec[0]}`, 'Balls won by the press']);
 	const sweet = mine.find((g) => g.sweet);
-	if (sweet) medals.push([8.5, 'SWEET-SPOT STRIKE', `${who(sweet)} ${sweet.minute}'`]);
-	else if (f.sweet[0]) medals.push([5, `SWEET-SPOT SHOTS ×${f.sweet[0]}`, 'Perfect Charge strikes']);
+	if (sweet) medals.push([8.5, 'SWEET-SPOT GOAL', `${who(sweet)} ${sweet.minute}'`]);
+	else if (f.sweet[0]) medals.push([5, `PERFECT SHOTS ×${f.sweet[0]}`, 'Perfect Charge strikes']);
 	if (f.best[0] >= FLOW.chain) medals.push([4, `${f.best[0]}-PASS CHAIN`, 'Longest passing move']);
 	if (me.possessionPct >= 55) medals.push([3, `${me.possessionPct}% POSSESSION`, 'Controlled the tempo']);
 	medals.push([1, `${me.sot} SHOTS ON TARGET`, `${me.shots} attempts`]);

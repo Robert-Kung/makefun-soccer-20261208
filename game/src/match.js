@@ -1,4 +1,4 @@
-// Match engine: kick-offs, play, slow-mo goals, restarts, the compressed 90-minute clock,
+// Match engine (6v6): kick-offs, play, slow-mo goals, restarts, the compressed 90-minute clock,
 // Perfect Charge, Momentum / Pass Chains, Clutch Time, stats and the post-match grade.
 import { PITCH, PHYS, PLAYER, KEEPER, MATCH, TEAMS, TACTICS, FLOW, ROLE_LINE } from './config.js';
 import { Rng } from './random.js';
@@ -84,7 +84,7 @@ export class Match {
 				const own = t.index === teamIndex;
 				let fx = p.isGK ? 0.03 : Math.min(shape[p.role][0], own ? 0.44 : 0.4);
 				let fy = p.isGK ? 0.5 : shape[p.role][1];
-				if (own && p.line === 3) { fx = p.role === 'ST' ? 0.49 : 0.46; fy = p.role === 'ST' ? 0.5 : 0.64; }
+				if (own && p.line === 3) { fx = 0.49; fy = 0.5; }
 				if (own && p.line === 2) fx = 0.41;
 				p.x = toWorldX(t, fx); p.y = fy * W;
 				p.vx = 0; p.vy = 0;
@@ -158,7 +158,8 @@ export class Match {
 		this.releaseBall(p);
 		b.x = p.x + (dx / d) * 0.45; b.y = p.y + (dy / d) * 0.45; b.z = R;
 		b.kick(vx, vy, vz, curl);
-		b.hot = sweet;
+		// Power and sweet-spot strikes leave the dry-brush trail.
+		b.hot = sweet || power > 0.78;
 		p.kickT = 0.3;
 		p.face = Math.atan2(dy, dx);
 		p.stamina = Math.max(0, p.stamina - 0.03 * power);
@@ -186,7 +187,7 @@ export class Match {
 			const t = d / s;
 			vz = 0.5 * PHYS.gravity * t * 0.92;
 		} else {
-			s = clamp(5.5 + d * 0.62, 8, 24);
+			s = clamp(7 + d * 0.72, 10, 25);
 		}
 		this.releaseBall(p);
 		b.x = p.x + (dx / d) * 0.4; b.y = p.y + (dy / d) * 0.4; b.z = R;
@@ -273,10 +274,9 @@ export class Match {
 			default:
 				break;
 		}
-		// GLACIER adapts its plan to the scoreline.
-		const gla = this.teams[1];
-		const diff = this.score[1] - this.score[0];
-		gla.tactic = this.minute > 45 && diff < 0 ? 1 : diff > 0 && this.minute > 30 ? 2 : 0;
+		// AIRO adapts its plan to the scoreline: press when behind, counter or sit deep when ahead.
+		const diff = this.score[1] - this.score[0], min = this.minute;
+		this.teams[1].tactic = diff < 0 && min > 40 ? 1 : diff > 0 && min > 70 ? 3 : diff > 0 && min > 30 ? 2 : 0;
 	}
 
 	// Momentum decay, ON FIRE ignition and the start of Clutch Time.
@@ -385,7 +385,7 @@ export class Match {
 
 		const aimDir = this.aimDirection(c, input);
 		if (c.hasBall) {
-			if (input.shootHeld) c.charge = Math.min(1, c.charge + dt / 0.625);
+			if (input.shootHeld) c.charge = Math.min(1, c.charge + dt / FLOW.chargeTime);
 			this.preview = null;
 			if (input.shootReleased) {
 				const sweet = c.charge >= FLOW.sweet[0] && c.charge <= FLOW.sweet[1];
@@ -396,7 +396,9 @@ export class Match {
 					const t = (gx - c.x) / (aimDir.x || 1e-3);
 					aimY = t > 0 ? c.y + aimDir.y * t : W / 2;
 				} else {
-					aimY = m.y !== 0 ? W / 2 + Math.sign(m.y) * 2.3 : W / 2 + Math.sign(W / 2 - c.y || 1) * 1.5;
+					// No vertical steer: go across the keeper, toward the side the keeper is not covering.
+					const k = this.teams[1].players[0];
+					aimY = m.y !== 0 ? W / 2 + Math.sign(m.y) * 2.3 : W / 2 + (k.y < W / 2 ? 1 : -1) * 2.1;
 				}
 				this.shoot(c, power, aimY, sweet ? 1.8 : 0.45 + power * 1.55, false, sweet);
 				c.charge = 0;
@@ -449,15 +451,15 @@ export class Match {
 			o.holdT += dt;
 			o.thinkT -= dt;
 			if (o.thinkT <= 0) {
-				o.thinkT = 0.22 + this.rng.next() * 0.2;
+				o.thinkT = 0.16 + this.rng.next() * 0.14;
 				const act = carrierDecision(this, o);
 				if (act.type === 'shoot') this.shoot(o, act.power, act.aimY, act.aimZ);
-				else if (act.type === 'pass' && o.holdT > (o.isGK ? 0.9 : 0.35)) this.pass(o, act.option);
+				else if (act.type === 'pass' && o.holdT > (o.isGK ? 0.9 : 0.18)) this.pass(o, act.option);
 				else if (act.type === 'dribble') { o.target.x = act.target.x; o.target.y = act.target.y; o.sprint = !o.isGK && o.stamina > 0.3 && o.holdT > 0.35; }
 			}
 			if (o.isGK) { o.target.x = o.x; o.target.y = o.y; }
 		}
-		// Loose ball or GLA possession: hand control to the closest SOL player.
+		// Loose ball or AIRO possession: hand control to the closest AKANE player.
 		if (live && this.control && !this.control.hasBall) {
 			const owner = this.ball.owner;
 			const bt = this.guide && this.guide.team === 0;
@@ -595,7 +597,8 @@ export class Match {
 		const pinch = opp.filter((d) => d.pressing && Math.hypot(d.x - o.x, d.y - o.y) < 2.4).length >= 2;
 		for (const d of close) {
 			let rate = 0.9 + (d.pressing ? 0.6 : 0) + (d.lungeT > 0 ? 4.5 : 0) + (pinch ? 1.8 : 0);
-			rate *= staminaFactor(d) * (o.sprint ? 1.1 : 0.85) * (o.human ? 0.85 : 1);
+			// AI carriers shield the ball for their first half-second on it.
+			rate *= staminaFactor(d) * (o.sprint ? 1.1 : 0.85) * (o.human ? 0.85 : o.holdT < 0.5 ? 0.55 : 0.9);
 			if (this.rng.next() < rate * dt) {
 				const ax = b.x - d.x, ay = b.y - d.y, ad = Math.hypot(ax, ay) || 1;
 				o.hasBall = false; o.kickLock = 0.6;
@@ -693,7 +696,7 @@ export class Match {
 			for (const m of this.teams[scoringTeam].players) {
 				if (m === scorer || m.isGK) continue;
 				m.celebrate = MATCH.goalCelebration;
-				m.celebrateSpot = { x: cx - (scoringTeam === 0 ? 1 : -1) * (2 + m.idx * 0.8), y: scorer.celebrateSpot.y + (m.idx - 3.5) * 1.1 };
+				m.celebrateSpot = { x: cx - (scoringTeam === 0 ? 1 : -1) * (2 + m.idx * 0.8), y: scorer.celebrateSpot.y + (m.idx - 2.5) * 1.1 };
 			}
 		}
 		const ls = this.lastShot;

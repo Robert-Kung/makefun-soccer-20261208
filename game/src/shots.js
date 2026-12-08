@@ -1,30 +1,35 @@
-// Screenshot director: ?shot=cover|goal|tactics|fulltime&seed=N stages a 7v7 moment in the real
-// engine (placed line-ups + scripted inputs), then freezes it. Index: GK LCB RCB LM RM ST CF.
-import { GOAL_Y0 } from './config.js';
+// Screenshot director: ?shot=cover|goal|tactics|fulltime&seed=N stages a 6v6 moment in the real
+// engine (placed line-ups + scripted inputs), then freezes it. Index: GK LCB RCB LM RM ST.
+// One timeline across all four: 23' Tsubaki, 41' Odagiri, 66' Hinata (3-pass chain),
+// 78' Tsubaki (sweet-spot strike), 81' Fujimoto -> AKANE 3 | 2 AIRO.
+import { GOAL_Y0, FLOW } from './config.js';
 import { NO_INPUT as IDLE } from './match.js';
 
 const input = (over = {}) => ({ ...IDLE, ...over });
 const PI = Math.PI;
+// [team, idx, minute, chain, sweet]
+const GOALS = [[0, 5, 23], [1, 5, 41], [0, 4, 66, 3], [0, 5, 78, 0, true], [1, 3, 81]];
+const goalsBefore = (min) => GOALS.filter((g) => g[2] < min);
 
-// Shared opening: a live match at a given minute and score with both line-ups placed.
-// `sol` / `gla` list [x, y, face, stamina] per roster index.
-function stage(ctx, { minute, score, goals, solTactic = 0, sol, gla }) {
-	const { match } = ctx;
+// Shared opening: a live match at a given clock and score with both line-ups placed.
+// `akn` / `air` list [x, y, face, stamina] per roster index.
+function stage(ctx, { minute, sec = 12, tactic = 0, akn, air }) {
+	const { match } = ctx, goals = goalsBefore(minute + 1);
 	match.reset(ctx.seed);
 	match.waiting = false;
 	match.state = 'play';
 	match.stateT = 10;
-	match.clock = minute * 60 + 12;
+	match.clock = minute * 60 + sec;
 	match.half = minute >= 45 ? 2 : 1;
-	match.score = score.slice();
-	match.teams[0].tactic = solTactic;
-	for (const [team, idx, min, chain = 0] of goals) {
+	match.score = [0, 1].map((t) => goals.filter((g) => g[0] === t).length);
+	match.teams[0].tactic = tactic;
+	for (const [team, idx, min, chain = 0, sweet = false] of goals) {
 		const scorer = match.teams[team].players[idx];
 		scorer.stats.goals++;
-		match.goalLog.push({ team, scorer, assist: null, minute: min, own: false, chain, sweet: false });
+		match.goalLog.push({ team, scorer, assist: null, minute: min, own: false, chain, sweet });
 	}
 	match.clutch = minute >= 85;
-	[sol, gla].forEach((list, team) => list.forEach(([x, y, face, stamina], idx) => {
+	[akn, air].forEach((list, team) => list.forEach(([x, y, face, stamina], idx) => {
 		const p = match.teams[team].players[idx];
 		Object.assign(p, { x, y, vx: 0, vy: 0, face, stamina });
 		p.target.x = x; p.target.y = y;
@@ -59,67 +64,61 @@ function run(ctx, frames, inp = IDLE, until = null) {
 	return frames;
 }
 
+// AIRO jockeys instead of tackling while a move is being staged.
+const calm = (m, over) => () => { for (const p of m.teams[1].players) p.kickLock = 0.05; return input(over); };
+
 const SHOTS = {
-	// 74' SOL 2-1 GLA: a through ball in flight after a 3-pass chain, GLACIER closing in
-	// (jockeying, no tackle), the striker and the left mid bursting into space.
+	// 74' AKANE 2 | 1 AIRO: a lofted through ball in flight after a 3-pass chain, both goals in frame.
 	cover(ctx) {
 		const m = stage(ctx, {
 			minute: 74,
-			score: [2, 1],
-			goals: [[0, 5, 23], [1, 5, 41], [0, 4, 66]],
-			sol: [[4, 20, 0, 0.9], [17, 14, 0, 0.78], [19, 27, 0, 0.74], [33, 9, 0.2, 0.62], [29, 25, -0.2, 0.55], [39, 17, 0, 0.47], [34, 31, -0.3, 0.6]],
-			gla: [[62.6, 20, PI, 0.92], [50, 16, PI, 0.7], [51, 25, PI, 0.72], [42, 12, PI, 0.58], [45, 34, PI, 0.66], [32, 21, PI, 0.81], [37, 18, PI, 0.64]],
+			akn: [[3.5, 18, 0, 0.9], [14.9, 12.6, 0, 0.78], [16.6, 24.3, 0, 0.74], [28.9, 8.1, 0.2, 0.62], [25.4, 22.5, -0.2, 0.55], [34.1, 15.3, 0, 0.47]],
+			air: [[54.8, 18, PI, 0.92], [43.8, 14.4, PI, 0.7], [44.6, 22.5, PI, 0.72], [36.8, 10.8, PI, 0.58], [39.4, 30.6, PI, 0.66], [30.5, 17.6, PI, 0.81]],
 		});
-		const carrier = m.teams[0].players[4];
-		hold(ctx, carrier);
-		// Third pass of the move just arrived: SOLARIS momentum maxed and ON FIRE.
-		Object.assign(m.flow, { chain: [3, 0], best: [3, 1], momentum: [1, 0.3], fireT: [6, 0] });
+		hold(ctx, m.teams[0].players[4]);
+		Object.assign(m.flow, { chain: [2, 0], best: [3, 1], momentum: [0.8, 0.3] });
 		const [runner, wide] = [m.teams[0].players[5], m.teams[0].players[3]];
-		runner.runTarget = { x: 50, y: 13 }; runner.runT = 5;
-		wide.runTarget = { x: 46, y: 5 }; wide.runT = 5;
-		const calm = (over) => () => { for (const p of m.teams[1].players) p.kickLock = 0.05; return input(over); };
-		run(ctx, 34, calm({ move: { x: 1, y: 0 }, sprint: true }));
-		run(ctx, 1, calm({ through: true, aim: { x: 50, y: 13 } }));
-		run(ctx, 15, calm({ move: { x: 1, y: -1 } }));
+		runner.runTarget = { x: 44, y: 12 }; runner.runT = 5;
+		wide.runTarget = { x: 40, y: 4.5 }; wide.runT = 5;
+		run(ctx, 34, calm(m, { move: { x: 1, y: 0 }, sprint: true }));
+		run(ctx, 1, calm(m, { through: true, aim: { x: 44, y: 12 } }));
+		run(ctx, 15, calm(m, { move: { x: 1, y: -1 } }));
 		m.flow.chain[0] = 3;
-		m.emit('chain', { team: 0, n: 3, x: 29, y: 25 });
+		// The chain tips AKANE's momentum bar over: ON FIRE (set after the staged run so play is unchanged).
+		Object.assign(m.flow, { momentum: [1, 0.3], fireT: [FLOW.fireTime, 0] });
+		m.emit('chain', { team: 0, n: 3, x: 29, y: 22 });
 		ctx.flush(0.6);
 	},
 
-	// 78': a sweet-spot strike rises into the top corner past a diving keeper — goalZoom close-up.
+	// 78': a sweet-spot strike rises into the far top corner past a diving keeper — 1.45x close-up.
 	goal(ctx) {
 		const m = stage(ctx, {
-			minute: 78,
-			score: [2, 1],
-			goals: [[0, 5, 23], [1, 5, 41], [0, 4, 66]],
-			sol: [[6, 20, 0, 0.9], [24, 15, 0, 0.72], [26, 26, 0, 0.7], [40, 8, 0, 0.6], [42, 38.5, 0, 0.5], [44.5, 15.5, 0.1, 0.52], [47, 24, 0, 0.58]],
-			gla: [[62.4, 21.2, PI, 0.9], [53, 20, PI, 0.66], [54, 26, PI, 0.64], [49, 11, PI, 0.6], [50, 38.5, PI, 0.62], [36, 22, PI, 0.75], [40, 18, PI, 0.7]],
+			minute: 77, sec: 30,
+			akn: [[6, 18, 0, 0.9], [24, 12, 0, 0.72], [25, 25, 0, 0.7], [40, 6, 0, 0.6], [42, 31, 0, 0.5], [44.5, 15.2, 0.05, 0.52]],
+			air: [[54.8, 18.6, PI, 0.9], [49.5, 19, PI, 0.66], [50, 23.5, PI, 0.64], [46, 8.5, PI, 0.6], [47, 29, PI, 0.62], [34, 19, PI, 0.75]],
 		});
-		const striker = m.teams[0].players[5];
+		const striker = m.teams[0].players[5], keeper = m.teams[1].players[0];
 		hold(ctx, striker);
-		run(ctx, 8, input({ move: { x: 1, y: 0 } }));
+		run(ctx, 8, calm(m, { move: { x: 1, y: 0 } }));
 		m.shoot(striker, 0.9, GOAL_Y0 + 0.7, 1.85, true, true);
-		const keeper = m.teams[1].players[0];
 		// The keeper commits to a full-stretch dive that the rising strike beats.
 		keeper.dive = { ty: GOAL_Y0 + 1.4, tz: 1.8, t: 0, dir: Math.sign(GOAL_Y0 - keeper.y) || -1, beaten: true };
 		let dive = null;
-		run(ctx, 140, IDLE, () => { dive = keeper.dive || dive; return m.state === 'goal'; });
-		run(ctx, 12);
+		run(ctx, 140, calm(m), () => { dive = keeper.dive || dive; return m.state === 'goal'; });
+		run(ctx, 14);
 		// Hold the beaten keeper at full stretch and the striker in the follow-through.
 		keeper.dive = dive && { ...dive, t: 0.5 };
 		striker.kickT = 0.2;
 	},
 
-	// 52' SOL 1-1 GLA: HIGH PRESS 2-3-1 — Blaze (sliding) and Castane pinch Ostrand from two
-	// sides in a clear triangle while the second striker steps into the passing lane.
+	// 52' AKANE 1 | 1 AIRO: HI-PRESS — Tsubaki and Hinata pinch Iwai from two sides (one sliding)
+	// while Asano steps into the passing lane: a clean three-man triangle.
 	tactics(ctx) {
 		const m = stage(ctx, {
 			minute: 52,
-			score: [1, 1],
-			goals: [[0, 5, 23], [1, 5, 41]],
-			solTactic: 1,
-			sol: [[8, 20, 0, 0.88], [28, 15, 0, 0.83], [30, 26, 0, 0.8], [40, 10, 0, 0.66], [53.3, 23.6, PI, 0.34], [49.4, 20.9, 0.5, 0.42], [43, 24, 0, 0.5]],
-			gla: [[62.4, 20, PI, 0.95], [51.5, 22, PI, 0.71], [56.5, 31, PI, 0.7], [44, 8, PI, 0.64], [38, 32, PI, 0.59], [32, 17, PI, 0.8], [40, 21, PI, 0.62]],
+			tactic: 1,
+			akn: [[7, 18, 0, 0.88], [24.5, 13.5, 0, 0.83], [26.3, 23.4, 0, 0.8], [35, 9, 0, 0.66], [46.6, 21.6, PI, 0.34], [43.2, 18.6, 0.5, 0.42]],
+			air: [[54.6, 18, PI, 0.95], [45, 19.8, PI, 0.71], [49.4, 27.9, PI, 0.7], [38.5, 7.2, PI, 0.64], [33.2, 28.8, PI, 0.59], [28, 15.3, PI, 0.8]],
 		});
 		const carrier = m.teams[1].players[1];
 		hold(ctx, carrier);
@@ -148,20 +147,18 @@ const SHOTS = {
 		ctx.cam.pressZoom(carrier.x, carrier.y);
 	},
 
-	// 90' FULL TIME, SOL 3-2 GLA: the grade card over a celebrating stadium.
+	// 90' FULL TIME, AKANE 3 | 2 AIRO: the poster grade card over a celebrating stand.
 	fulltime(ctx) {
 		const m = stage(ctx, {
 			minute: 89,
-			score: [3, 2],
-			goals: [[0, 5, 23], [1, 5, 41], [0, 4, 66, 3], [0, 5, 78], [1, 3, 81]],
-			sol: [[5, 20, 0, 0.7], [22, 14, 0, 0.42], [24, 26, 0, 0.4], [36, 11, -0.4, 0.31], [38, 27, 0.4, 0.28], [41, 19, 0, 0.22], [33, 22, 0, 0.3]],
-			gla: [[62, 20, PI, 0.8], [48, 16, PI, 0.36], [47, 25, PI, 0.35], [44, 12, PI, 0.3], [45, 30, PI, 0.33], [30, 21, PI, 0.29], [38, 17, PI, 0.32]],
+			akn: [[4.4, 18, 0, 0.7], [19.3, 12.6, 0, 0.42], [21, 23.4, 0, 0.4], [31.5, 9.9, -0.4, 0.31], [33.3, 24.3, 0.4, 0.28], [35.9, 17.1, 0, 0.22]],
+			air: [[54.3, 18, PI, 0.8], [42, 14.4, PI, 0.36], [41.1, 22.5, PI, 0.35], [38.5, 10.8, PI, 0.3], [39.4, 27, PI, 0.33], [26.3, 18.9, PI, 0.29]],
 		});
-		Object.assign(m.teamStats[0], { shots: 14, sot: 7, passes: 61, passOk: 50, tackles: 11, saves: 3, possession: 81, corners: 4 });
-		Object.assign(m.teamStats[1], { shots: 10, sot: 5, passes: 54, passOk: 41, tackles: 9, saves: 4, possession: 69, corners: 3 });
+		Object.assign(m.teamStats[0], { shots: 15, sot: 8, passes: 61, passOk: 50, tackles: 11, saves: 3, possession: 81, corners: 4 });
+		Object.assign(m.teamStats[1], { shots: 9, sot: 5, passes: 52, passOk: 33, tackles: 9, saves: 5, possession: 69, corners: 3 });
 		// Headline lines for the MVP race; everyone else keeps the staged averages.
-		for (const [team, idx, s] of [[0, 0, { saves: 3 }], [0, 4, { assists: 2, sot: 2 }], [0, 5, { shots: 7, sot: 4 }], [1, 0, { saves: 4 }]]) Object.assign(m.teams[team].players[idx].stats, s);
-		Object.assign(m.flow, { best: [4, 2], pressRec: [6, 3], sweet: [1, 0], clutchSaves: [[{ minute: 86, name: 'Okoro' }], []] });
+		for (const [team, idx, s] of [[0, 0, { saves: 3 }], [0, 4, { assists: 2, sot: 2 }], [0, 5, { shots: 7, sot: 4 }], [1, 0, { saves: 5 }]]) Object.assign(m.teams[team].players[idx].stats, s);
+		Object.assign(m.flow, { best: [4, 2], pressRec: [6, 3], sweet: [1, 0] });
 		hold(ctx, m.teams[0].players[5]);
 		run(ctx, 20, input({ move: { x: 1, y: 0 } }));
 		m.clock = 90 * 60 - 0.2;

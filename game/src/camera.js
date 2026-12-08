@@ -11,13 +11,13 @@ export const MARGIN = 200;
 export function project(x, y, z = 0) {
 	const d = CAMERA.nearDist + (W - y);
 	const k = CAMERA.focal / d;
-	return { x: CAMERA.cx + (x - CAMERA.lookX) * k, y: CAMERA.horizon + k * (CAMERA.height - z * CAMERA.zScale), k, sq: CAMERA.height / d };
+	return { x: CAMERA.cx + (x - CAMERA.lookX) * k * CAMERA.xs, y: CAMERA.horizon + k * (CAMERA.height - z * CAMERA.zScale), k, sq: CAMERA.height / d };
 }
 
 // Wide-shot screen point back onto the grass plane.
 function unprojectWide(sx, sy) {
 	const k = Math.max(4, (sy - CAMERA.horizon) / CAMERA.height);
-	return { x: CAMERA.lookX + (sx - CAMERA.cx) / k, y: W + CAMERA.nearDist - CAMERA.focal / k };
+	return { x: CAMERA.lookX + (sx - CAMERA.cx) / (k * CAMERA.xs), y: W + CAMERA.nearDist - CAMERA.focal / k };
 }
 
 export class Camera {

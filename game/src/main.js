@@ -1,11 +1,15 @@
-// Floodlight Pitch: Night Cup — boot, fixed-step main loop and screenshot mode.
-import { VIEW } from './config.js';
+// THE RISO CUP — boot, fixed-step main loop and screenshot mode.
+// Core gameplay modules first: flow grading, team tactics, ball physics, shot director, match engine.
+import './grading.js';
+import './tactics.js';
+import './physics.js';
+import { buildShot } from './shots.js';
 import { Match } from './match.js';
+import { VIEW } from './config.js';
 import { Renderer } from './renderer.js';
 import { Hud } from './hud.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
-import { buildShot } from './shots.js';
 
 const STEP = 1 / 60;
 const params = new URLSearchParams(location.search);
@@ -17,8 +21,8 @@ const canvas = document.getElementById('view');
 const match = new Match(seed);
 const renderer = new Renderer(canvas);
 const audio = new Audio();
-const hud = new Hud(restart);
 const input = new Input(canvas, (x, y) => renderer.cam.unproject(x, y));
+const hud = new Hud(restart, (i) => input.setTactic(i));
 
 function fit() {
 	const s = Math.min(window.innerWidth / VIEW.W, window.innerHeight / VIEW.H);
@@ -30,7 +34,6 @@ function fit() {
 function restart() {
 	match.reset(seed);
 	hud.hideOverlays();
-	hud.resetTicker();
 	renderer.reset();
 }
 

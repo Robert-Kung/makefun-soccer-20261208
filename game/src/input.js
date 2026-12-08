@@ -1,5 +1,5 @@
 // Keyboard + mouse controls, sampled once per fixed simulation step (WASD/arrows, mouse aim,
-// Space/LMB shoot, J/RMB pass, K through, Shift sprint, E press, Q switch, 1-3 tactics, M, R).
+// Space/LMB shoot, J/RMB pass, K through, Shift sprint, E press, Q switch, 1-4 tactics, M, R).
 
 const MOVE_KEYS = {
 	KeyW: [0, -1], ArrowUp: [0, -1],
@@ -21,6 +21,7 @@ export class Input {
 		this.mouseLeft = false;
 		this.mouseRight = false;
 		this.anyPress = false;
+		this.card = null;
 
 		window.addEventListener('keydown', (e) => {
 			if (BLOCK_DEFAULT.has(e.code)) e.preventDefault();
@@ -61,6 +62,11 @@ export class Input {
 		return { x: ((e.clientX - r.left) / r.width) * 1280, y: ((e.clientY - r.top) / r.height) * 800 };
 	}
 
+	// A clicked tactic card, delivered with the next simulation step.
+	setTactic(i) {
+		this.card = i;
+	}
+
 	hit(...codes) {
 		return codes.some((c) => this.pressed.has(c));
 	}
@@ -73,7 +79,9 @@ export class Input {
 		}
 		this.mouseAge += dt;
 		const aim = this.mouse && this.mouseAge < MOUSE_AIM_SECONDS ? this.toWorld(this.mouse.x, this.mouse.y) : null;
-		const tacticKey = this.hit('Digit1', 'Numpad1') ? 0 : this.hit('Digit2', 'Numpad2') ? 1 : this.hit('Digit3', 'Numpad3') ? 2 : null;
+		let tacticKey = this.card;
+		for (let i = 0; i < 4; i++) if (this.hit(`Digit${i + 1}`, `Numpad${i + 1}`)) tacticKey = i;
+		this.card = null;
 		const snap = {
 			move: { x: Math.sign(mx), y: Math.sign(my) },
 			sprint: this.down.has('ShiftLeft') || this.down.has('ShiftRight'),
